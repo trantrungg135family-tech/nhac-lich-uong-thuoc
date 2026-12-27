@@ -1,11 +1,10 @@
 # TODO
 
-_Cập nhật: 2026-12-27 23:15_
+_Cập nhật: 2026-12-27 23:23_
 
 ## Đang làm tiếp theo
-1. Đưa `app/` lên hosting HTTPS để cài lên iPhone: chờ người dùng chọn. Repo đang private nên GitHub Pages miễn phí cần chuyển repo sang public; cách khác là Cloudflare Pages hoặc Netlify (người dùng tự tạo tài khoản).
-2. Sau khi có địa chỉ: thử trên iPhone thật (cài, mở khi tắt mạng, vuốt tay, lưu file sao lưu).
-3. Giai đoạn 3: phần còn lại của kiểu dừng và lịch sử (nhắc ngày tái khám, báo trước ngày cuối).
+1. Người dùng cài lên iPhone và thử: mở khi tắt mạng, vuốt tay, lưu file sao lưu. Sửa theo góp ý.
+2. Giai đoạn 3: phần còn lại của kiểu dừng và lịch sử (nhắc ngày tái khám, báo trước ngày cuối).
 
 ## Session phụ đang chạy
 | Tên | ID | Task | Nhánh | Trạng thái |
@@ -42,6 +41,8 @@ _Cập nhật: 2026-12-27 23:15_
 - Chưa thử vuốt bằng tay trên iPhone thật.
 
 ## Lệnh
+- App đang chạy tại https://trantrungg135family-tech.github.io/nhac-lich-uong-thuoc/ . Push lên `main` thì GitHub Actions tự kiểm thử rồi đưa lên (`.github/workflows/pages.yml`).
+- Repo **công khai**: không ghi thông tin sức khỏe hay cá nhân của người dùng vào repo.
 - Chạy thử: `python -m http.server 5178 --bind 127.0.0.1 --directory app`
 - Kiểm thử: `node --test test/*.test.js`
 - **Sửa file trong `app/` xong phải chạy `node tools/stamp.js`**, nếu không máy đã cài sẽ không nhận bản mới (có bài kiểm thử nhắc).
