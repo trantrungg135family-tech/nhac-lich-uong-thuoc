@@ -1,6 +1,6 @@
 // Giữ toàn bộ app trong máy để mở được khi mất mạng.
 // V do tools/stamp.js ghi theo nội dung file. Sửa file trong app/ thì chạy lại lệnh đó.
-const V = '84502b0ba8';
+const V = 'b5917a06e5';
 const FILES = ['./', 'index.html', 'app.css', 'logic.js', 'store.js', 'push.js', 'morph.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const APP = 'dosea-app-' + V, FONT = 'dosea-font';
 const CSS = 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap';

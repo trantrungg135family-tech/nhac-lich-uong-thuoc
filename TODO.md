@@ -1,12 +1,9 @@
 # TODO
 
-_Cập nhật: 2026-12-27 23:31_
+_Cập nhật: 2026-12-27 23:38_
 
 ## Đang làm tiếp theo
-1. Đưa máy chủ nhắc giờ lên Cloudflare. Chờ người dùng tạo tài khoản miễn phí, rồi:
-   - `cd server`, `npx wrangler@4.177.0 login` (người dùng tự bấm Allow trong trình duyệt), `npx wrangler@4.177.0 deploy`
-   - điền địa chỉ `https://dosea-push.<tên>.workers.dev` vào `PUSH_URL` trong `app/push.js`, chạy `node tools/stamp.js`, kiểm thử, push
-   - người dùng bấm Bật ở Cài đặt trên iPhone rồi "Gửi thử một thông báo thật"
+1. Người dùng bật nhắc giờ trên iPhone (Cài đặt, Bật, rồi Gửi thử một thông báo thật) và báo kết quả.
 2. Người dùng thử trên iPhone: mở khi tắt mạng, vuốt tay, lưu file sao lưu.
 3. Giai đoạn 3: nhắc ngày tái khám, báo trước ngày cuối 1 ngày.
 4. Phần còn lại của giai đoạn 4: đồng bộ dữ liệu, xuất sang Lịch iPhone làm chuông dự phòng khi mất mạng.
@@ -16,7 +13,6 @@ _Cập nhật: 2026-12-27 23:31_
 |-----|----|------|-------|------------|
 
 ## Chờ (phụ thuộc / chờ người dùng)
-- Máy chủ nhắc giờ: chờ người dùng tạo tài khoản Cloudflare
 
 ## Các giai đoạn
 1. Giao diện mẫu bấm được (xong)
@@ -51,5 +47,6 @@ _Cập nhật: 2026-12-27 23:31_
 - Repo **công khai**: không ghi thông tin sức khỏe hay cá nhân của người dùng vào repo.
 - Chạy thử: `python -m http.server 5178 --bind 127.0.0.1 --directory app`
 - Kiểm thử: `node --test test/*.test.js`
+- Máy chủ nhắc giờ đang chạy tại https://dosea-push.dosea-nhac-gio.workers.dev . Sửa `server/` xong: `cd server`, `npx wrangler@4.177.0 deploy` (máy này đã đăng nhập Cloudflare).
 - Kiểm thử máy chủ nhắc giờ: `node tools/server-check.mjs <thư mục đã npm i wrangler> <đường dẫn server>`
 - **Sửa file trong `app/` xong phải chạy `node tools/stamp.js`**, nếu không máy đã cài sẽ không nhận bản mới (có bài kiểm thử nhắc).

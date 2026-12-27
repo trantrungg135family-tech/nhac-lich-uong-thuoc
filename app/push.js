@@ -1,5 +1,5 @@
-// Nhắc giờ: gửi cho máy chủ các mốc giờ cần rung (không có tên thuốc). Để trống thì phần nhắc chưa bật được.
-const PUSH_URL = '';
+// Nhắc giờ: gửi cho máy chủ các mốc giờ cần rung (không có tên thuốc).
+const PUSH_URL = 'https://dosea-push.dosea-nhac-gio.workers.dev';
 const push = {
   url: PUSH_URL, sub: null, key: null, ready: false, sentAt: 0, pending: false, onchange() { }, t: 0, sig: '',
   get state() {
