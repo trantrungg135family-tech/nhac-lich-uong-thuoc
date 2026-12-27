@@ -21,7 +21,22 @@ function cyclePos(m, date) {
 }
 const pausedOn = (m, date) => (m.pauses || []).some(p => date >= p.from && (!p.to || date < p.to));
 
-function isDue(m, date) {
+// Lịch có hiệu lực vào ngày đó. Sửa lịch thì bản cũ nằm trong hist, dùng cho các ngày trước `until`.
+function planOn(m, date) {
+  const h = (m.hist || []).find(h => date < h.until);
+  return h ? { ...m, times: h.times, days: h.days, stop: h.stop } : m;
+}
+const samePlan = (a, b) => ['times', 'days', 'stop'].every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+// Trả về thuốc sau khi sửa; lịch mới chỉ áp dụng từ ngày `from`.
+function revise(old, m, from) {
+  if (samePlan(old, m) || from <= old.start) return m;
+  const hist = structuredClone(old.hist || []), last = hist.at(-1);
+  if (last && last.until >= from) last.until = from;
+  else hist.push({ until: from, times: old.times, days: old.days, stop: old.stop });
+  return { ...m, hist };
+}
+function isDue(med, date) {
+  const m = planOn(med, date);
   if (date < m.start) return false;
   if (m.stoppedOn && date >= m.stoppedOn) return false;
   const e = endDate(m);
@@ -42,12 +57,14 @@ const doseKey = (m, date, time) => `${m.id}|${date}|${time}`;
 
 function dosesOn(meds, logs, date) {
   const out = [];
-  for (const m of meds) for (const time of m.times) {
+  for (const m of meds) for (const time of new Set([...m.times, ...(m.hist || []).flatMap(h => h.times)])) {
     const key = doseKey(m, date, time);
-    if (isDue(m, date) || logs[key]) out.push({ key, m, date, time, log: logs[key] || null });
+    // Giờ đã qua từ trước khi thêm thuốc thì không tính là trễ.
+    const before = m.since && m.since.date === date && time < m.since.time;
+    if (logs[key] || (!before && planOn(m, date).times.includes(time) && isDue(m, date))) out.push({ key, m, date, time, log: logs[key] || null });
   }
   return out.sort((a, b) => a.time.localeCompare(b.time) || a.m.name.localeCompare(b.m.name, 'vi'));
 }
 const session = t => { const x = mins(t); return x < 660 ? 0 : x < 840 ? 1 : x < 1080 ? 2 : 3; };
 
-if (typeof module !== 'undefined') module.exports = { iso, parse, addDays, diff, endDate, cyclePos, isDue, status, dosesOn, session, doseKey };
+if (typeof module !== 'undefined') module.exports = { iso, parse, addDays, diff, endDate, cyclePos, isDue, status, dosesOn, session, doseKey, planOn, revise, samePlan };

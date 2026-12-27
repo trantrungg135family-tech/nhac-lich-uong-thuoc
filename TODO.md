@@ -1,30 +1,29 @@
 # TODO
 
-_Cập nhật: 2026-12-27 22:57_
+_Cập nhật: 2026-12-27 23:15_
 
 ## Đang làm tiếp theo
-1. Giai đoạn 1 (giao diện mẫu trong `app/`) đã xong, chờ người dùng góp ý hoặc duyệt.
-2. Sau khi duyệt, làm giai đoạn 2: service worker chạy khi mất mạng, chuyển localStorage sang IndexedDB, đưa lên hosting HTTPS để cài lên iPhone.
+1. Đưa `app/` lên hosting HTTPS để cài lên iPhone: chờ người dùng chọn. Repo đang private nên GitHub Pages miễn phí cần chuyển repo sang public; cách khác là Cloudflare Pages hoặc Netlify (người dùng tự tạo tài khoản).
+2. Sau khi có địa chỉ: thử trên iPhone thật (cài, mở khi tắt mạng, vuốt tay, lưu file sao lưu).
+3. Giai đoạn 3: phần còn lại của kiểu dừng và lịch sử (nhắc ngày tái khám, báo trước ngày cuối).
 
 ## Session phụ đang chạy
 | Tên | ID | Task | Nhánh | Trạng thái |
 |-----|----|------|-------|------------|
 
 ## Chờ (phụ thuộc / chờ người dùng)
-- Chọn hosting HTTPS: chờ người dùng đồng ý (đưa app lên web công khai)
 - Đồng bộ và Web Push: cần tài khoản máy chủ do người dùng tự tạo (giai đoạn 4)
 
 ## Các giai đoạn
-1. Giao diện mẫu bấm được (xong, chờ duyệt)
-2. Thêm thuốc, lịch, ghi liều khi mất mạng
+1. Giao diện mẫu bấm được (xong)
+2. Thêm thuốc, lịch, ghi liều khi mất mạng (code xong, chưa thử trên iPhone thật)
 3. Kiểu dừng và lịch sử hoàn chỉnh
 4. Đăng nhập, đồng bộ, thông báo iPhone, xuất sang Lịch iPhone làm chuông dự phòng
 5. Dùng thử thật 1 tuần rồi sửa
 
 ## Cần xử lý khi làm thật
-- Sửa giờ uống của thuốc đang dùng làm sai các ngày cũ (ngày cũ tính lại theo giờ mới). Cần lưu lịch theo phiên bản.
-- Các mục nhắc trong Cài đặt mới lưu lựa chọn, chưa gửi thông báo thật.
-- Hoãn qua nửa đêm đang bị chặn ở 23:59.
+- Các mục nhắc trong Cài đặt mới lưu lựa chọn, chưa gửi thông báo thật (giai đoạn 4).
+- Bản ghi trong IndexedDB đã có `u` (thời điểm sửa), `dirty`, `del` để đồng bộ. Chưa có gì xóa các dấu `del` cũ.
 
 ## Ghi chú & quyết định đã chốt
 - Tên app: Dosea (dose + sea), người dùng cho Claude tự chọn tên tiếng Anh.
@@ -32,6 +31,8 @@ _Cập nhật: 2026-12-27 22:57_
 - Người bệnh tự dùng, trước mắt chỉ một người. Lưu trên máy trước, có mạng thì đồng bộ.
 - Tông xanh biển pastel và trắng; san hô chỉ làm điểm nhấn. Tủ thuốc phải thao tác chạm được.
 - 4 kiểu dừng: đủ liệu trình, đỡ thì dừng (có số ngày tối đa), theo đợt, dài hạn. App không tự khuyên dừng thuốc.
+- Sửa lịch: bản cũ nằm trong `hist`, ngày cũ không đổi. Hôm nay đã ghi liều thì mặc định áp dụng lịch mới từ ngày mai, tránh bị nhắc uống thêm.
+- Artifact claude.ai chỉ là bản mẫu giai đoạn 1, không cập nhật nữa vì ở đó không chạy được khi mất mạng.
 - Để sau: đếm viên còn lại, quét mã vạch, hồ sơ người thân, tương tác thuốc.
 
 ## Hiệu ứng (đừng làm hỏng)
@@ -41,5 +42,6 @@ _Cập nhật: 2026-12-27 22:57_
 - Chưa thử vuốt bằng tay trên iPhone thật.
 
 ## Lệnh
-- Chạy thử: `python -m http.server 5178 --directory app`
-- Kiểm thử lịch uống: `node --test app/logic.test.js`
+- Chạy thử: `python -m http.server 5178 --bind 127.0.0.1 --directory app`
+- Kiểm thử: `node --test test/*.test.js`
+- **Sửa file trong `app/` xong phải chạy `node tools/stamp.js`**, nếu không máy đã cài sẽ không nhận bản mới (có bài kiểm thử nhắc).

@@ -1,5 +1,5 @@
 const test = require('node:test'), eq = require('node:assert').strictEqual;
-const L = require('./logic.js');
+const L = require('../app/logic.js');
 const med = o => ({ id: 'a', name: 'A', times: ['08:00'], days: [], start: '2026-12-28', stop: { type: 'long' }, ...o });
 
 test('đủ liệu trình: 7 ngày, qua năm mới', () => {
@@ -28,4 +28,21 @@ test('chỉ uống thứ Hai', () => { const m = med({ days: [1] }); eq(L.isDue(
 test('liều đã ghi vẫn còn sau khi dừng', () => {
   const m = med({ stoppedOn: '2026-12-28' });
   eq(L.dosesOn([m], { 'a|2026-12-28|08:00': { s: 'taken' } }, '2026-12-28').length, 1);
+});
+test('sửa giờ uống không đổi các ngày cũ', () => {
+  const old = med({ times: ['08:00', '20:00'] }), m = L.revise(old, { ...old, times: ['09:00'] }, '2026-12-30');
+  const at = d => L.dosesOn([m], { 'a|2026-12-29|08:00': { s: 'taken' } }, d).map(x => x.time).join();
+  eq(at('2026-12-29'), '08:00,20:00'); eq(at('2026-12-30'), '09:00');
+});
+test('sửa hai lần trong một ngày chỉ giữ một bản cũ', () => {
+  const a = med(), b = L.revise(a, { ...a, times: ['09:00'] }, '2026-12-31'), c = L.revise(b, { ...b, times: ['10:00'] }, '2026-12-30');
+  eq(c.hist.length, 1); eq(L.dosesOn([c], {}, '2026-12-29')[0].time, '08:00'); eq(L.dosesOn([c], {}, '2026-12-30')[0].time, '10:00');
+});
+test('rút ngắn liệu trình không xóa ngày đã qua', () => {
+  const a = med({ stop: { type: 'course', days: 10 } }), b = L.revise(a, { ...a, stop: { type: 'course', days: 2 } }, '2027-01-02');
+  eq(L.isDue(b, '2027-01-01'), true); eq(L.isDue(b, '2027-01-02'), false);
+});
+test('thêm thuốc buổi tối không báo trễ liều buổi sáng', () => {
+  const m = med({ times: ['08:00', '21:00'], since: { date: '2026-12-28', time: '20:15' } });
+  eq(L.dosesOn([m], {}, '2026-12-28').map(x => x.time).join(), '21:00'); eq(L.dosesOn([m], {}, '2026-12-29').length, 2);
 });

@@ -24,7 +24,8 @@ const today = () => iso(new Date());
 const dm = s => { const d = parse(s); return `${WD[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
 
 /* ---------- Dữ liệu ---------- */
-const KEY = 'dosea.v1';
+const blank = () => ({ sample: false, meds: [], logs: {}, snooze: {}, asked: {}, times: ['08:00', '12:30', '16:00', '20:00'], set: { notify: true, again: 10, quiet: false, motion: true } });
+const SAMPLE = ['m1', 'm2', 'm3', 's1', 's2', 's3', 's4'];
 function sample() {
   const t = today(), now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   const M = (id, name, kind, form, color, amount, food, times, ago, stop, more) => ({ id, name, kind, form, color, amount, food, times, days: [], start: addDays(t, -ago), stop, pauses: [], ...more });
@@ -49,10 +50,8 @@ function sample() {
   }
   return { sample: true, meds, logs, snooze: {}, asked: {}, times: ['08:00', '12:30', '16:00', '20:00'], set: { notify: true, again: 10, quiet: false } };
 }
-let S;
-try { S = JSON.parse(localStorage.getItem(KEY)); } catch { }
-if (!S || !S.meds) S = sample();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+let S = blank(), saveBad = false;
+const save = () => store.save(S).then(() => { saveBad = false; }, () => { saveBad = true; toast('Chưa lưu được vào máy. Kiểm tra dung lượng trống rồi thử lại.'); });
 
 let tab = 'home', openKey = null, snoozeKey = null, cabOpen = false, cabSeen = false, month = today().slice(0, 7), day = today(), draft = null, step = 0, err = '', toastT, undo = null;
 
@@ -98,29 +97,38 @@ function badge(m) {
 
 /* ---------- Màn hình ---------- */
 function doseRow(x, past) {
-  const t = today(), now = new Date(), n = now.getHours() * 60 + now.getMinutes(), s = x.log && x.log.s;
-  const at = S.snooze[x.key] || x.time, late = !s && (x.date < t || n - mins(at) > 30), due = !past && !s && n >= mins(at) - 30;
+  const now = Date.now(), s = x.log && x.log.s, sn = S.snooze[x.key];
+  const at = sn || +parse(x.date) + mins(x.time) * 6e4, late = !s && now - at > 18e5, due = !past && !s && now >= at - 18e5;
   const open = openKey === x.key || (due && !past && openKey === null && x.first);
-  const line = s === 'taken' ? `Đã uống${x.log.at ? ' lúc ' + x.log.at : ''}` : s === 'skipped' ? 'Đã bỏ qua' : late ? `<span class="late">${past ? 'Chưa ghi nhận' : 'Trễ giờ'}</span>` : S.snooze[x.key] ? `Hoãn đến ${at}` : `${esc(x.m.amount)}, ${FOOD[x.m.food].toLowerCase()}`;
+  const line = s === 'taken' ? `Đã uống${x.log.at ? ' lúc ' + x.log.at : ''}` : s === 'skipped' ? 'Đã bỏ qua' : late ? `<span class="late">${past ? 'Chưa ghi nhận' : 'Trễ giờ'}</span>` : sn ? `Hoãn đến ${hm(new Date(at))}` : `${esc(x.m.amount)}, ${FOOD[x.m.food].toLowerCase()}`;
   const acts = snoozeKey === x.key
     ? [10, 30, 60].map(v => `<button class="btn" data-a="snooze" data-k="${x.key}" data-v="${v}">${v === 60 ? '1 giờ' : v + ' phút'}</button>`).join('')
     : (s ? `<button class="btn" data-a="clear" data-k="${x.key}">Xóa ghi nhận</button>` : `<button class="btn main" data-a="take" data-k="${x.key}">${ic('check')}Đã uống</button>${past ? '' : `<button class="btn" data-a="snz" data-k="${x.key}">Hoãn</button>`}<button class="btn" data-a="skip" data-k="${x.key}">Bỏ qua</button>`);
   return `<div data-key="${past === undefined ? 'h' : 'l'}${x.key}" class="dose ${open ? 'exp' : ''} ${s ? 'done' : ''} ${due ? 'due' : ''}"><div class="head"><button class="open" data-a="exp" data-k="${x.key}" aria-expanded="${!!open}">${bottle(x.m, true)}<span><b>${esc(x.m.name)}</b><small><span class="time">${x.time}</span> · ${line}</small></span></button><button class="tick ${s === 'taken' ? 'on' : s === 'skipped' ? 'skip' : ''}" data-a="${s ? 'clear' : 'take'}" data-k="${x.key}" aria-label="${s ? 'Xóa ghi nhận' : 'Đánh dấu đã uống'}: ${esc(x.m.name)} ${x.time}">${ic(s === 'skipped' ? 'x' : 'check')}</button></div><div class="fold" ${open ? '' : 'inert'}><div><div class="acts" data-key="${snoozeKey === x.key ? 'z' : s ? 'd' : 'n'}">${acts}</div></div></div></div>`;
 }
 const wave = c => `<svg viewBox="0 0 800 300" preserveAspectRatio="none"><path d="M0 14Q50 0 100 14T200 14T300 14T400 14T500 14T600 14T700 14T800 14V300H0z" fill="${c}"/></svg>`;
+// Trước 4 giờ sáng, liều tối qua chưa ghi (hoặc hoãn qua nửa đêm) vẫn hiện ở Hôm nay.
+function nightLeft() {
+  const y = addDays(today(), -1);
+  return new Date().getHours() >= 4 ? [] : dosesOn(S.meds, S.logs, y).filter(x => !x.log && (S.snooze[x.key] || mins(x.time) >= 1200));
+}
+const ios = /iPhone|iPad/.test(navigator.userAgent), installed = navigator.standalone || matchMedia('(display-mode:standalone)').matches;
+let hideTip = false;
 function vHome() {
-  const t = today(), all = dosesOn(S.meds, S.logs, t), ok = all.filter(x => x.log && x.log.s === 'taken').length, left = all.filter(x => !x.log);
-  if (left[0]) left[0].first = true;
+  const t = today(), all = dosesOn(S.meds, S.logs, t), lastNight = nightLeft(), ok = all.filter(x => x.log && x.log.s === 'taken').length, left = all.filter(x => !x.log);
+  const lead = lastNight[0] || left[0]; if (lead) lead.first = true;
   const d = new Date(), r = all.length ? ok / all.length : 0;
   let notes = '';
   for (const m of S.meds) if (status(m, t) === 'active') {
     if (m.stop.type === 'better' && S.asked[m.id] !== t) notes += `<div class="note" data-key="n${m.id}"><div><h3>Hôm nay bạn đỡ chưa?</h3><small>${esc(m.name)}: ${stopText(m).replace(/^./, c => c.toLowerCase())}</small></div><div class="row"><button class="btn white" data-a="notyet" data-id="${m.id}">Chưa đỡ</button><button class="btn main" data-a="better" data-id="${m.id}">Đỡ rồi, dừng</button></div></div>`;
     else if (endDate(m) === t) notes += `<div class="note warn" data-key="w${m.id}"><div><h3>Hôm nay là ngày cuối</h3><small>${esc(m.name)} hết đợt sau liều cuối hôm nay.</small></div></div>`;
   }
-  const list = SES.map((n, i) => { const g = all.filter(x => session(x.time) === i); return g.length ? `<div class="ses" data-key="s${i}"><h2>${n}</h2><small>${g.filter(x => x.log && x.log.s === 'taken').length}/${g.length} đã uống</small></div>${g.map(x => doseRow(x)).join('')}` : ''; }).join('');
-  return `<section class="hero"><div class="txt"><h1>${['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}</h1><p class="big">${ok}/${all.length}<span>liều đã uống</span></p></div><p class="next">${left[0] ? `Tiếp theo: ${esc(left[0].m.name)}, ${S.snooze[left[0].key] || left[0].time}` : all.length ? 'Hôm nay bạn đã ghi đủ' : ''}</p>
+  if (ios && !installed && !hideTip) notes = `<div class="note" data-key="tip"><div><h3>Cài Dosea lên màn hình chính</h3><small>Trong Safari, bấm Chia sẻ rồi chọn Thêm vào MH chính. Nên cài trước khi nhập thuốc, vì app đã cài lưu dữ liệu riêng với Safari.</small></div><div class="row"><button class="btn white" data-a="hidetip">Để sau</button></div></div>` + notes;
+  if (S.sample) notes = `<div class="note" data-key="smp"><div><h3>Đang xem dữ liệu mẫu</h3><small>Đây không phải chỉ dẫn dùng thuốc. Thuốc bạn tự thêm sẽ được giữ lại.</small></div><div class="row"><button class="btn main" data-a="real">Xóa mẫu, dùng thật</button></div></div>` + notes;
+  const list = (lastNight.length ? `<div class="ses" data-key="sy"><h2>Tối qua</h2><small>chưa ghi</small></div>${lastNight.map(x => doseRow(x)).join('')}` : '') + SES.map((n, i) => { const g = all.filter(x => session(x.time) === i); return g.length ? `<div class="ses" data-key="s${i}"><h2>${n}</h2><small>${g.filter(x => x.log && x.log.s === 'taken').length}/${g.length} đã uống</small></div>${g.map(x => doseRow(x)).join('')}` : ''; }).join('');
+  return `<section class="hero"><div class="txt"><h1>${['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}</h1><p class="big">${ok}/${all.length}<span>liều đã uống</span></p></div><p class="next">${left[0] ? `Tiếp theo: ${esc(left[0].m.name)}, ${S.snooze[left[0].key] ? hm(new Date(S.snooze[left[0].key])) : left[0].time}` : all.length ? 'Hôm nay bạn đã ghi đủ' : ''}</p>
   <div class="sea" style="transform:translateY(-${50 + r * 95}px)"><svg class="buoy" style="width:76px;height:100px;left:auto" viewBox="0 0 76 100"><g transform="rotate(24 38 50)"><rect x="20" y="8" width="36" height="82" rx="18" fill="#fff"/><path d="M20 49h36v23a18 18 0 0 1-36 0z" fill="#F2705A"/><rect x="27" y="20" width="6" height="22" rx="3" fill="#D5ECF4"/></g></svg><div class="w1" style="position:absolute;width:200%">${wave('#A9D8E8').replace('<svg', '<svg style="width:100%"')}</div><div class="w2" style="position:absolute;width:200%">${wave('#8CCDE1').replace('<svg', '<svg style="width:100%"')}</div></div></section>
-  <div class="pad">${notes}${S.sample ? '<small>Đang hiện dữ liệu mẫu, không phải chỉ dẫn dùng thuốc.</small>' : ''}${list || `<div class="empty"><h2>Hôm nay không có liều nào</h2><p>Thêm thuốc để Dosea xếp lịch cho bạn.</p><button class="btn main" data-a="add">${ic('plus')}Thêm thuốc</button></div>`}</div>`;
+  <div class="pad">${notes}${list || `<div class="empty"><h2>${S.meds.length ? 'Hôm nay không có liều nào' : 'Tủ thuốc đang trống'}</h2><p>${S.meds.length ? 'Bạn có thể thêm thuốc khác bất cứ lúc nào.' : 'Thêm thuốc đầu tiên để Dosea xếp lịch cho bạn.'}</p><button class="btn main" data-a="add">${ic('plus')}Thêm thuốc</button>${S.meds.length ? '' : '<button class="btn" data-a="reset">Xem thử với dữ liệu mẫu</button>'}</div>`}</div>`;
 }
 function vCab() {
   const t = today(), off = m => ['stopped', 'paused'].includes(status(m, t));
@@ -157,8 +165,10 @@ function vSet() {
   <button data-a="push"><span class="g">Xem thử thông báo</span>${ic('r')}</button></div>
   <h2>Giờ mặc định</h2><div class="set">${SES.map((n, i) => `<label><span class="g">${n}</span><input type="time" id="dt${i}" data-dt="${i}" value="${S.times[i]}"></label>`).join('')}</div>
   <h2>Giao diện</h2><div class="set"><label><span class="g">Hiệu ứng chuyển động<small>Tắt nếu bạn thấy chóng mặt hoặc máy chậm</small></span><input class="sw" type="checkbox" id="motion" ${q.motion !== false ? 'checked' : ''}></label></div>
-  <h2>Dữ liệu</h2><div class="set"><div><span class="g">Lưu trên máy này<small>Đồng bộ khi có mạng sẽ có ở giai đoạn 4</small></span></div>
-  <button data-a="reset"><span class="g">Nạp lại dữ liệu mẫu</span>${ic('r')}</button><button data-a="wipe"><span class="g" style="color:var(--coralink)">Xóa hết, bắt đầu với tủ trống</span>${ic('r')}</button></div>
+  <h2>Dữ liệu</h2><div class="set"><div><span class="g">${saveBad ? '<span class="late">Chưa lưu được vào máy</span>' : 'Đã lưu trên máy này'}<small>${navigator.onLine ? 'Mất mạng vẫn ghi được. Chưa đồng bộ lên mạng.' : 'Đang mất mạng, bạn vẫn ghi bình thường.'}</small></span></div>
+  <button data-a="backup"><span class="g">Lưu file sao lưu<small>Giữ một bản phòng khi mất máy</small></span>${ic('r')}</button>
+  <button data-a="restore"><span class="g">Khôi phục từ file</span>${ic('r')}</button>
+  ${S.sample ? '<button data-a="real"><span class="g">Xóa mẫu, dùng thật</span>' + ic('r') + '</button>' : S.meds.length ? '' : '<button data-a="reset"><span class="g">Xem thử với dữ liệu mẫu</span>' + ic('r') + '</button>'}<button data-a="wipe"><span class="g" style="color:var(--coralink)">Xóa hết, bắt đầu với tủ trống</span>${ic('r')}</button></div>
   <p class="empty"><small>Dosea chỉ nhắc theo lịch bạn nhập từ đơn hoặc nhãn thuốc. App không thay lời dặn của bác sĩ.</small></p></div>`;
 }
 const TABS = ['home', 'cab', 'hist', 'set'], VIEW = { home: vHome, cab: vCab, hist: vHist, set: vSet };
@@ -286,10 +296,13 @@ function wizard(dir) {
     <fieldset><legend>Ngày uống</legend><div class="chips" style="margin-bottom:8px">${chip('daily', 1, 'Hằng ngày', !d.days.length)}</div><div class="chips" style="flex-wrap:nowrap;gap:5px">${[1, 2, 3, 4, 5, 6, 0].map(x => chip('wd', x, WD[x], d.days.includes(x), 'chip day')).join('')}</div></fieldset>`,
     () => `<fieldset><label class="l" for="fstart">Ngày bắt đầu</label><input type="date" id="fstart" value="${d.start}"></fieldset>
     <fieldset><legend>Khi nào dừng?</legend>${Object.entries(STOPS).map(([k, [n, h]]) => `<button type="button" class="opt" data-a="pick" data-f="stop" data-v="${k}" aria-pressed="${s.type === k}"><b>${n}</b><small>${h}</small></button>${s.type !== k ? '' : k === 'course' ? `<label class="inl">Uống ${num('n-days', s.days)} ngày</label>` : k === 'better' ? `<label class="inl">Tối đa ${num('n-max', s.max)} ngày</label>` : k === 'cycle' ? `<div class="inl"><label class="inl" style="margin:0">Uống ${num('n-on', s.on)}</label><label class="inl" style="margin:0">nghỉ ${num('n-off', s.off)} ngày</label></div>` : `<label class="inl" style="flex-wrap:wrap">Ngày tái khám (nếu có)<input type="date" id="freview" style="width:100%" value="${s.review || ''}"></label>`}`).join('')}</fieldset>
-    <div class="note"><h3 id="sum">${stopText(d)}</h3><small>Nhập theo đơn hoặc nhãn. Nếu chưa rõ khi nào được dừng, hãy hỏi bác sĩ hoặc dược sĩ.</small></div>`
+    <div class="note"><h3 id="sum">${stopText(d)}</h3><small>Nhập theo đơn hoặc nhãn. Nếu chưa rõ khi nào được dừng, hãy hỏi bác sĩ hoặc dược sĩ.</small></div>
+    ${askFrom(d) ? `<fieldset style="margin-top:18px"><legend>Hôm nay đã ghi liều. Lịch mới áp dụng từ</legend><div class="chips">${chip('from', 'tomorrow', 'Ngày mai', d.from !== 'today')}${chip('from', 'today', 'Hôm nay', d.from === 'today')}</div></fieldset>` : ''}`
   ];
   show(`${head(d.id ? 'Sửa thuốc' : ['Thêm thuốc', 'Lịch uống', 'Ngày dừng'][step])}<div class="steps" role="img" aria-label="Bước ${step + 1} trên 3">${[0, 1, 2].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>${pages[step]()}<div class="foot">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="row">${step ? '<button class="btn" data-a="back">Quay lại</button>' : ''}<button class="btn main" data-a="next">${step < 2 ? 'Tiếp tục' : d.id ? 'Lưu thay đổi' : 'Cất vào tủ'}</button></div></div>`, 'step' + step, dir);
 }
+// Đã ghi liều hôm nay mà đổi lịch ngay thì dễ bị nhắc uống thêm, nên phải hỏi.
+const askFrom = d => d.id && !samePlan(med(d.id), d) && dosesOn([med(d.id)], S.logs, today()).some(x => x.log);
 function check() {
   const d = draft, s = d.stop, bad = n => !(Number.isInteger(n) && n >= 1 && n <= 999);
   if (step === 0) return !d.name.trim() ? 'Nhập tên thuốc để tiếp tục.' : !d.amount.trim() ? 'Nhập lượng mỗi lần uống.' : '';
@@ -307,11 +320,11 @@ const A = {
   tab(e) { go(e.t); },
   door() { cabOpen = !cabOpen; cabSeen = true; const c = $('.cab'); c.classList.toggle('open', cabOpen); $('.cab .in').inert = !cabOpen; $('#p-cab .top .btn').textContent = cabOpen ? 'Đóng tủ' : 'Mở tủ'; },
   exp(e) { openKey = openKey === e.k ? '' : e.k; snoozeKey = null; render(); },
-  take(e) { const n = nameOf(e.k), past = e.k.split('|')[1] < today(); openKey = snoozeKey = null; change(`Đã ghi: uống ${n}`, () => { S.logs[e.k] = past ? { s: 'taken' } : { s: 'taken', at: hm(new Date()) }; delete S.snooze[e.k]; }); },
+  take(e) { const n = nameOf(e.k), dk = e.k.split('|')[1], past = dk < today() && !(new Date().getHours() < 4 && dk === addDays(today(), -1)); openKey = snoozeKey = null; change(`Đã ghi: uống ${n}`, () => { S.logs[e.k] = past ? { s: 'taken' } : { s: 'taken', at: hm(new Date()) }; delete S.snooze[e.k]; }); },
   skip(e) { openKey = snoozeKey = null; change(`Bỏ qua ${nameOf(e.k)}`, () => { S.logs[e.k] = { s: 'skipped' }; }); },
   clear(e) { change('Đã xóa ghi nhận', () => { delete S.logs[e.k]; }); },
   snz(e) { openKey = snoozeKey = e.k; render(); },
-  snooze(e) { const d = new Date(), at = new Date(+d + e.v * 6e4), lab = iso(at) > iso(d) ? '23:59' : hm(at); openKey = snoozeKey = null; change(`Nhắc lại lúc ${lab}`, () => { S.snooze[e.k] = lab; }); },
+  snooze(e) { const at = Date.now() + e.v * 6e4; openKey = snoozeKey = null; change(`Hoãn đến ${hm(new Date(at))}`, () => { S.snooze[e.k] = at; }); },
   notyet(e) { change('Uống tiếp, mai hỏi lại', () => { S.asked[e.id] = today(); }); },
   better(e) { change(`Đã dừng ${med(e.id).name}`, () => { med(e.id).stoppedOn = today(); }); },
   undo() { const f = undo; $('#toast').classList.remove('on'); f && f(); },
@@ -322,7 +335,7 @@ const A = {
   del(e) { close(); change(`Đã xóa ${med(e.id).name}`, () => { S.meds = S.meds.filter(m => m.id !== e.id); for (const k in S.logs) if (k.startsWith(e.id + '|')) delete S.logs[k]; }); },
   add() { draft = newDraft(); step = 0; err = ''; wizard(); },
   edit(e) { draft = structuredClone(med(e.id)); step = 0; err = ''; wizard(); },
-  again(e) { draft = { ...structuredClone(med(e.id)), id: undefined, start: today(), pauses: [], stoppedOn: undefined }; step = 0; err = ''; wizard(); },
+  again(e) { draft = { ...structuredClone(med(e.id)), id: undefined, start: today(), pauses: [], hist: undefined, stoppedOn: undefined }; step = 0; err = ''; wizard(); },
   pick(e) {
     const d = draft, v = e.v; err = '';
     if (e.f === 'ses') { const t = S.times[v]; d.times = d.times.includes(t) ? d.times.filter(x => x !== t) : [...d.times, t].sort(); }
@@ -343,8 +356,8 @@ const A = {
     err = check(); if (err) return wizard();
     if (step < 2) { step++; wizard(); return; }
     const d = draft; d.name = d.name.trim(); d.times.sort(); close();
-    if (d.id) change(`Đã lưu ${d.name}`, () => { S.meds[S.meds.findIndex(m => m.id === d.id)] = d; });
-    else { d.id = 'x' + Date.now().toString(36); if (tab !== 'cab') go('cab'); if (!cabOpen) A.door(); setTimeout(() => change(`Đã cất ${d.name} vào tủ`, () => S.meds.push(d)), 480); }
+    if (d.id) change(`Đã lưu ${d.name}`, () => { const i = S.meds.findIndex(m => m.id === d.id), from = askFrom(d) && d.from !== 'today' ? addDays(today(), 1) : today(); delete d.from; S.meds[i] = revise(S.meds[i], d, from); });
+    else { d.id = 'x' + Date.now().toString(36); d.since = { date: today(), time: hm(new Date()) }; if (tab !== 'cab') go('cab'); if (!cabOpen) A.door(); setTimeout(() => change(`Đã cất ${d.name} vào tủ`, () => S.meds.push(d)), 480); }
   },
   day(e) { day = e.d; openKey = null; render(); },
   mon(e) { const [y, m] = month.split('-').map(Number); month = iso(new Date(y, m - 1 + +e.v, 1)).slice(0, 7); day = month === today().slice(0, 7) ? today() : month + '-01'; render(); },
@@ -354,6 +367,25 @@ const A = {
     p.classList.add('on'); setTimeout(() => p.classList.remove('on'), 5000);
   },
   pushgo() { $('#push').classList.remove('on'); go('home'); },
+  hidetip() { hideTip = true; render(); },
+  real() { change('Đã xóa dữ liệu mẫu', () => { S.meds = S.meds.filter(m => !SAMPLE.includes(m.id)); for (const k in S.logs) if (SAMPLE.includes(k.split('|')[0])) delete S.logs[k]; S.sample = false; }); },
+  async backup() {
+    const { meds, logs, times, set, sample } = S, name = `dosea-${today()}.json`;
+    const f = new File([JSON.stringify({ app: 'dosea', v: 1, saved: new Date().toISOString(), data: { meds, logs, times, set, sample } })], name, { type: 'application/json' });
+    if (ios && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch { } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+    toast(`Đã tạo file ${name}`);
+  },
+  restore() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
+    i.onchange = async () => {
+      let d = null; try { d = checkBackup(JSON.parse(await i.files[0].text())); } catch { }
+      if (!d) return toast('File này không phải bản sao lưu Dosea hợp lệ.');
+      change(`Đã khôi phục ${d.meds.length} loại thuốc`, () => { S = d; });
+    };
+    i.click();
+  },
+  update() { newSW?.postMessage('update'); },
   reset() { change('Đã nạp dữ liệu mẫu', () => { S = sample(); }); },
   wipe() { change('Tủ thuốc đã trống', () => { S = { ...S, sample: false, meds: [], logs: {}, snooze: {}, asked: {} }; }); }
 };
@@ -438,5 +470,38 @@ document.addEventListener('keydown', e => {
 
 // Qua phút mới thì cập nhật trạng thái trễ giờ, trừ khi đang thao tác.
 setInterval(() => { if (tab === 'home' && !sheet.open && !snoozeKey) render(); }, 60000);
-save(); applyMotion(); setTab('home'); TABS.forEach(paint); follow();
+
+/* ---------- Khởi động ---------- */
+let newSW = null;
+function offerUpdate(w) {
+  newSW = w; clearTimeout(toastT); undo = null;
+  $('#toast').innerHTML = '<span>Có bản Dosea mới</span><button data-a="update">Cập nhật</button>'; $('#toast').classList.add('on');
+}
+async function startSW() {
+  if (!('serviceWorker' in navigator)) return;
+  const had = !!navigator.serviceWorker.controller; let once = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; store.queue.then(() => location.reload()); } });
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    if (reg.waiting && had) offerUpdate(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w); }); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => { }); });
+  } catch (e) { console.warn('Chưa bật được chế độ mất mạng', e); }
+}
+function adopt(d) {
+  S = { ...blank(), ...d };
+  for (const k in S.snooze) if (typeof S.snooze[k] !== 'number' || S.snooze[k] < Date.now() - 2 * DAY) delete S.snooze[k];
+}
+// Mở lại app (hoặc sang ngày mới, hoặc đã ghi ở cửa sổ khác) thì đọc lại từ máy.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || sheet.open || store.local) return;
+  const d = await store.reload(); if (d && !sheet.open) { adopt(d); render(); }
+});
+for (const n of ['online', 'offline']) addEventListener(n, () => render());
+(async () => {
+  const d = await store.load(); if (d?.meds) adopt(d);
+  await save(); applyMotion(); setTab('home'); TABS.forEach(paint); follow();
+  navigator.storage?.persist?.().catch(() => { });
+  startSW();
+})();
 }
