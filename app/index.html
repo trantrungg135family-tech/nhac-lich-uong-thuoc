@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dosea nhắc uống thuốc</title>
-<meta name="claude:search" content="Dosea là bản mẫu app nhắc uống thuốc và thực phẩm chức năng trên điện thoại. Xem liều hôm nay, đánh dấu đã uống, chạm hoặc kéo lọ thuốc trong tủ, xem lịch sử theo tháng và thêm thuốc qua 3 bước. Tông xanh biển pastel và trắng. Medication reminder, pill tracker.">
+<meta name="claude:search" content="Dosea là bản mẫu app nhắc uống thuốc và thực phẩm chức năng trên điện thoại. Vuốt trái phải để chuyển giữa bốn màn hình, xem liều hôm nay, đánh dấu đã uống, chạm hoặc kéo lọ thuốc trong tủ, xem lịch sử theo tháng và thêm thuốc qua 3 bước. Tông xanh biển pastel và trắng. Medication reminder, pill tracker.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#DDF2F9">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,14 +16,24 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <clipPath id="clip-jar"><path d="M20 24h40a10 10 0 0 1 10 10v64a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10V34a10 10 0 0 1 10-10z"/></clipPath>
+  <clipPath id="clip-liq"><path d="M30 24h20v10c0 6 16 8 16 20v44a10 10 0 0 1-10 10H24a10 10 0 0 1-10-10V54c0-12 16-14 16-20z"/></clipPath>
+</defs></svg>
 <div id="app">
-  <main id="view"></main>
+  <main id="pager">
+    <section class="page" id="p-home" aria-label="Hôm nay"><div class="inner"></div></section>
+    <section class="page" id="p-cab" aria-label="Tủ thuốc"><div class="inner"></div></section>
+    <section class="page" id="p-hist" aria-label="Lịch sử"><div class="inner"></div></section>
+    <section class="page" id="p-set" aria-label="Cài đặt"><div class="inner"></div></section>
+  </main>
   <nav id="tabs" aria-label="Điều hướng chính"></nav>
 </div>
 <dialog id="sheet"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="push"></div>
 <script src="logic.js"></script>
+<script src="morph.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

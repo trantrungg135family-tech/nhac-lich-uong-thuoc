@@ -34,6 +34,12 @@ _Cập nhật: 2026-12-27 22:57_
 - 4 kiểu dừng: đủ liệu trình, đỡ thì dừng (có số ngày tối đa), theo đợt, dài hạn. App không tự khuyên dừng thuốc.
 - Để sau: đếm viên còn lại, quét mã vạch, hồ sơ người thân, tương tác thuốc.
 
+## Hiệu ứng (đừng làm hỏng)
+- Mọi lần vẽ đi qua `morph()` (`app/morph.js`), không gán innerHTML cho cả màn hình: vẽ lại làm hiệu ứng bị cắt ngang.
+- 4 màn nằm trong `#pager` cuộn ngang; vuốt dùng scroll-snap của trình duyệt, bấm tab dùng `slide()`.
+- Hiệu ứng theo công tắc trong app, không theo prefers-reduced-motion: Windows của người dùng đang tắt hoạt ảnh nhưng họ muốn có hiệu ứng.
+- Chưa thử vuốt bằng tay trên iPhone thật.
+
 ## Lệnh
 - Chạy thử: `python -m http.server 5178 --directory app`
 - Kiểm thử lịch uống: `node --test app/logic.test.js`

@@ -54,10 +54,9 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch { }
 if (!S || !S.meds) S = sample();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
 
-let tab = 'home', openKey = null, snoozeKey = null, cabOpen = false, month = today().slice(0, 7), day = today(), draft = null, step = 0, err = '', toastT, undo = null;
+let tab = 'home', openKey = null, snoozeKey = null, cabOpen = false, cabSeen = false, month = today().slice(0, 7), day = today(), draft = null, step = 0, err = '', toastT, undo = null;
 
 /* ---------- Hình lọ thuốc ---------- */
-let uid = 0;
 function level(m) {
   const t = today(), e = endDate(m);
   if (status(m, t) === 'stopped') return 0.06;
@@ -65,19 +64,20 @@ function level(m) {
   if (m.stop.type === 'cycle') { const c = cyclePos(m, t < m.start ? m.start : t); return c.on ? Math.max(.12, (c.left + 1) / m.stop.on) : .06; }
   return .8;
 }
-function bottle(m) {
-  const id = 'b' + (++uid), l = level(m), c = m.color, ini = esc((m.name.trim() || '?').slice(0, 2));
+function bottle(m, mini) {
+  const id = m.form === 'liquid' ? 'clip-liq' : 'clip-jar', l = level(m), c = m.color, ini = esc((m.name.trim() || '?').slice(0, 2));
   if (m.form === 'sachet') return `<svg viewBox="0 0 80 109" aria-hidden="true"><g class="cap"><path d="M12 14l5-5 5 5 5-5 5 5 5-5 5 5 5-5 5 5 5-5 5 5 6-5v13H12z" fill="#1F6F8B"/></g><path d="M12 21h56v82a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5z" fill="${c}"/><path d="M56 21h12v82a5 5 0 0 1-5 5h-7z" fill="#12384A" opacity=".12"/><rect x="18" y="48" width="38" height="34" rx="6" fill="#fff"/><text x="37" y="71" text-anchor="middle" font-size="17" font-weight="700" fill="#12384A">${ini}</text></svg>`;
   const liq = m.form === 'liquid';
   const body = liq ? 'M30 24h20v10c0 6 16 8 16 20v44a10 10 0 0 1-10 10H24a10 10 0 0 1-10-10V54c0-12 16-14 16-20z' : 'M20 24h40a10 10 0 0 1 10 10v64a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10V34a10 10 0 0 1 10-10z';
   const y = 108 - (liq ? 66 : 78) * l;
   let fill = '';
-  if (liq) fill = `<path d="M0 ${y}q20 -6 40 0t40 0V110H0z" fill="${c}"/>`;
+  if (mini && !liq) fill = `<rect y="${y}" width="80" height="90" fill="${c}"/>`;
+  else if (liq) fill = `<path d="M0 ${y}q20 -6 40 0t40 0V110H0z" fill="${c}"/>`;
   else for (let r = 0, yy = 103; yy > y - 2; r++, yy -= 11) for (let k = 0; k < 5; k++) {
     const x = 8 + k * 16 + (r % 2 ? 7 : 0), a = (r * 47 + k * 71) % 60 - 30;
     fill += m.form === 'capsule' ? `<g transform="translate(${x} ${yy}) rotate(${a})"><rect x="-9" y="-5" width="18" height="10" rx="5" fill="#fff"/><path d="M0-5h4a5 5 0 0 1 0 10H0z" fill="${c}"/><rect x="-9" y="-5" width="18" height="10" rx="5" fill="none" stroke="#12384A" stroke-opacity=".16"/></g>` : `<g transform="translate(${x} ${yy})"><circle r="7" fill="${c}"/><path d="M-4 0h8" stroke="#fff" stroke-width="1.500"/><circle r="7" fill="none" stroke="#12384A" stroke-opacity=".16"/></g>`;
   }
-  return `<svg viewBox="0 0 80 109" aria-hidden="true"><defs><clipPath id="${id}"><path d="${body}"/></clipPath></defs><path d="${body}" fill="#F6FCFE"/><g clip-path="url(#${id})">${fill}<rect x="${liq ? 54 : 58}" y="20" width="16" height="90" fill="#12384A" opacity=".09"/><rect x="0" y="58" width="80" height="30" fill="#fff"/><rect x="0" y="58" width="80" height="4" fill="${c}"/></g><text x="40" y="80" text-anchor="middle" font-size="16" font-weight="700" fill="#12384A">${ini}</text><path d="${body}" fill="none" stroke="#6FAFC5" stroke-width="2"/><rect x="${liq ? 20 : 17}" y="${liq ? 58 : 34}" width="0" height="0"/><path d="M18 ${liq ? 92 : 38}v${liq ? 8 : 14}" stroke="#fff" stroke-width="4" stroke-linecap="round"/><g class="cap"><rect x="${liq ? 26 : 15}" y="7" width="${liq ? 28 : 50}" height="18" rx="5" fill="#1F6F8B"/><path d="M${liq ? '32 11v10M38 11v10M44 11v10M50 11v10' : '23 11v10M31 11v10M39 11v10M47 11v10M55 11v10'}" stroke="#fff" stroke-opacity=".35" stroke-width="2"/></g></svg>`;
+  return `<svg viewBox="0 0 80 109" aria-hidden="true"><path d="${body}" fill="#F6FCFE"/><g clip-path="url(#${id})">${fill}<rect x="${liq ? 54 : 58}" y="20" width="16" height="90" fill="#12384A" opacity=".09"/><rect x="0" y="58" width="80" height="30" fill="#fff"/><rect x="0" y="58" width="80" height="4" fill="${c}"/></g><text x="40" y="80" text-anchor="middle" font-size="16" font-weight="700" fill="#12384A">${ini}</text><path d="${body}" fill="none" stroke="#6FAFC5" stroke-width="2"/><path d="M18 ${liq ? 92 : 38}v${liq ? 8 : 14}" stroke="#fff" stroke-width="4" stroke-linecap="round"/><g class="cap"><rect x="${liq ? 26 : 15}" y="7" width="${liq ? 28 : 50}" height="18" rx="5" fill="#1F6F8B"/><path d="M${liq ? '32 11v10M38 11v10M44 11v10M50 11v10' : '23 11v10M31 11v10M39 11v10M47 11v10M55 11v10'}" stroke="#fff" stroke-opacity=".35" stroke-width="2"/></g></svg>`;
 }
 
 /* ---------- Câu chữ ---------- */
@@ -105,7 +105,7 @@ function doseRow(x, past) {
   const acts = snoozeKey === x.key
     ? [10, 30, 60].map(v => `<button class="btn" data-a="snooze" data-k="${x.key}" data-v="${v}">${v === 60 ? '1 giờ' : v + ' phút'}</button>`).join('')
     : (s ? `<button class="btn" data-a="clear" data-k="${x.key}">Xóa ghi nhận</button>` : `<button class="btn main" data-a="take" data-k="${x.key}">${ic('check')}Đã uống</button>${past ? '' : `<button class="btn" data-a="snz" data-k="${x.key}">Hoãn</button>`}<button class="btn" data-a="skip" data-k="${x.key}">Bỏ qua</button>`);
-  return `<div class="dose ${s ? 'done' : ''} ${due ? 'due' : ''}"><div class="head"><button class="open" data-a="exp" data-k="${x.key}" aria-expanded="${!!open}">${bottle(x.m)}<span><b>${esc(x.m.name)}</b><small><span class="time">${x.time}</span> · ${line}</small></span></button><button class="tick ${s === 'taken' ? 'on' : s === 'skipped' ? 'skip' : ''}" data-a="${s ? 'clear' : 'take'}" data-k="${x.key}" aria-label="${s ? 'Xóa ghi nhận' : 'Đánh dấu đã uống'}: ${esc(x.m.name)} ${x.time}">${ic(s === 'skipped' ? 'x' : 'check')}</button></div>${open ? `<div class="acts">${acts}</div>` : ''}</div>`;
+  return `<div data-key="${past === undefined ? 'h' : 'l'}${x.key}" class="dose ${open ? 'exp' : ''} ${s ? 'done' : ''} ${due ? 'due' : ''}"><div class="head"><button class="open" data-a="exp" data-k="${x.key}" aria-expanded="${!!open}">${bottle(x.m, true)}<span><b>${esc(x.m.name)}</b><small><span class="time">${x.time}</span> · ${line}</small></span></button><button class="tick ${s === 'taken' ? 'on' : s === 'skipped' ? 'skip' : ''}" data-a="${s ? 'clear' : 'take'}" data-k="${x.key}" aria-label="${s ? 'Xóa ghi nhận' : 'Đánh dấu đã uống'}: ${esc(x.m.name)} ${x.time}">${ic(s === 'skipped' ? 'x' : 'check')}</button></div><div class="fold" ${open ? '' : 'inert'}><div><div class="acts" data-key="${snoozeKey === x.key ? 'z' : s ? 'd' : 'n'}">${acts}</div></div></div></div>`;
 }
 const wave = c => `<svg viewBox="0 0 800 300" preserveAspectRatio="none"><path d="M0 14Q50 0 100 14T200 14T300 14T400 14T500 14T600 14T700 14T800 14V300H0z" fill="${c}"/></svg>`;
 function vHome() {
@@ -114,19 +114,20 @@ function vHome() {
   const d = new Date(), r = all.length ? ok / all.length : 0;
   let notes = '';
   for (const m of S.meds) if (status(m, t) === 'active') {
-    if (m.stop.type === 'better' && S.asked[m.id] !== t) notes += `<div class="note"><div><h3>Hôm nay bạn đỡ chưa?</h3><small>${esc(m.name)}: ${stopText(m).replace(/^./, c => c.toLowerCase())}</small></div><div class="row"><button class="btn white" data-a="notyet" data-id="${m.id}">Chưa đỡ</button><button class="btn main" data-a="better" data-id="${m.id}">Đỡ rồi, dừng</button></div></div>`;
-    else if (endDate(m) === t) notes += `<div class="note warn"><div><h3>Hôm nay là ngày cuối</h3><small>${esc(m.name)} hết đợt sau liều cuối hôm nay.</small></div></div>`;
+    if (m.stop.type === 'better' && S.asked[m.id] !== t) notes += `<div class="note" data-key="n${m.id}"><div><h3>Hôm nay bạn đỡ chưa?</h3><small>${esc(m.name)}: ${stopText(m).replace(/^./, c => c.toLowerCase())}</small></div><div class="row"><button class="btn white" data-a="notyet" data-id="${m.id}">Chưa đỡ</button><button class="btn main" data-a="better" data-id="${m.id}">Đỡ rồi, dừng</button></div></div>`;
+    else if (endDate(m) === t) notes += `<div class="note warn" data-key="w${m.id}"><div><h3>Hôm nay là ngày cuối</h3><small>${esc(m.name)} hết đợt sau liều cuối hôm nay.</small></div></div>`;
   }
-  const list = SES.map((n, i) => { const g = all.filter(x => session(x.time) === i); return g.length ? `<div class="ses"><h2>${n}</h2><small>${g.filter(x => x.log && x.log.s === 'taken').length}/${g.length} đã uống</small></div>${g.map(x => doseRow(x)).join('')}` : ''; }).join('');
+  const list = SES.map((n, i) => { const g = all.filter(x => session(x.time) === i); return g.length ? `<div class="ses" data-key="s${i}"><h2>${n}</h2><small>${g.filter(x => x.log && x.log.s === 'taken').length}/${g.length} đã uống</small></div>${g.map(x => doseRow(x)).join('')}` : ''; }).join('');
   return `<section class="hero"><div class="txt"><h1>${['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}</h1><p class="big">${ok}/${all.length}<span>liều đã uống</span></p></div><p class="next">${left[0] ? `Tiếp theo: ${esc(left[0].m.name)}, ${S.snooze[left[0].key] || left[0].time}` : all.length ? 'Hôm nay bạn đã ghi đủ' : ''}</p>
   <div class="sea" style="transform:translateY(-${50 + r * 95}px)"><svg class="buoy" style="width:76px;height:100px;left:auto" viewBox="0 0 76 100"><g transform="rotate(24 38 50)"><rect x="20" y="8" width="36" height="82" rx="18" fill="#fff"/><path d="M20 49h36v23a18 18 0 0 1-36 0z" fill="#F2705A"/><rect x="27" y="20" width="6" height="22" rx="3" fill="#D5ECF4"/></g></svg><div class="w1" style="position:absolute;width:200%">${wave('#A9D8E8').replace('<svg', '<svg style="width:100%"')}</div><div class="w2" style="position:absolute;width:200%">${wave('#8CCDE1').replace('<svg', '<svg style="width:100%"')}</div></div></section>
   <div class="pad">${notes}${S.sample ? '<small>Đang hiện dữ liệu mẫu, không phải chỉ dẫn dùng thuốc.</small>' : ''}${list || `<div class="empty"><h2>Hôm nay không có liều nào</h2><p>Thêm thuốc để Dosea xếp lịch cho bạn.</p><button class="btn main" data-a="add">${ic('plus')}Thêm thuốc</button></div>`}</div>`;
 }
 function vCab() {
   const t = today(), off = m => ['stopped', 'paused'].includes(status(m, t));
+  let jn = 0;
   const shelf = (id, name, ms, hint) => {
     const rows = []; for (let i = 0; i < Math.max(1, ms.length); i += 3) rows.push(ms.slice(i, i + 3));
-    return `<section class="shelf" data-shelf="${id}"><h2>${name}<span>${ms.length}</span></h2>${rows.map(r => `<div class="rowj">${r.map(m => { const b = badge(m); return `<button class="jar ${off(m) ? 'off' : ''}" data-a="jar" data-id="${m.id}" aria-label="${esc(m.name)}${b ? ', ' + b[0] : ''}">${b ? `<span class="tag ${b[1] ? 'calm' : ''}">${b[0]}</span>` : ''}${bottle(m)}<span class="nm">${esc(m.name)}</span></button>`; }).join('') || `<p class="hintsh">${hint}</p>`}</div>`).join('')}</section>`;
+    return `<section class="shelf" data-shelf="${id}"><h2>${name}<span>${ms.length}</span></h2>${rows.map(r => `<div class="rowj">${r.map(m => { const b = badge(m); return `<button data-key="j${m.id}" class="jar ${off(m) ? 'off' : ''}" data-a="jar" data-id="${m.id}" style="--i:${jn++}" aria-label="${esc(m.name)}${b ? ', ' + b[0] : ''}">${b ? `<span class="tag ${b[1] ? 'calm' : ''}">${b[0]}</span>` : ''}${bottle(m)}<span class="nm">${esc(m.name)}</span></button>`; }).join('') || `<p class="hintsh">${hint}</p>`}</div>`).join('')}</section>`;
   };
   const on = S.meds.filter(m => !off(m));
   return `<header class="top"><h1>Tủ thuốc</h1><button class="btn" data-a="door">${cabOpen ? 'Đóng tủ' : 'Mở tủ'}</button></header>
@@ -139,11 +140,11 @@ function vHist() {
   for (let i = 1; i <= n; i++) {
     const d = `${month}-${pad(i)}`, xs = d <= t ? dosesOn(S.meds, S.logs, d) : [], ok = xs.filter(x => x.log && x.log.s === 'taken').length;
     if (d < t) { a += ok; b += xs.length; }
-    cells += `<button data-a="day" data-d="${d}" ${d > t ? 'disabled' : ''} class="${d === t ? 'today' : ''}" aria-pressed="${d === day}" aria-label="Ngày ${i}, uống ${ok}/${xs.length} liều" style="--f:${xs.length ? ok / xs.length * 100 : 0}%"><span>${i}</span></button>`;
+    cells += `<button data-a="day" data-d="${d}" ${d > t ? 'disabled' : ''} class="${d === t ? 'today' : ''}" aria-pressed="${d === day}" aria-label="Ngày ${i}, uống ${ok}/${xs.length} liều" style="--f:${xs.length ? (ok / xs.length).toFixed(3) : 0}"><span>${i}</span></button>`;
   }
   const xs = dosesOn(S.meds, S.logs, day), past = day < t;
   return `<header class="top"><h1>Lịch sử</h1></header><div class="pad" style="padding-top:0"><div class="mon"><button class="sq" data-a="mon" data-v="-1" aria-label="Tháng trước">${ic('l')}</button><h2>Tháng ${mo}/${y}</h2><button class="sq" data-a="mon" data-v="1" aria-label="Tháng sau" ${month >= t.slice(0, 7) ? 'disabled' : ''}>${ic('r')}</button></div>
-  <div class="cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<i>${x}</i>`).join('')}${'<i></i>'.repeat(lead)}${cells}</div>
+  <div class="cal" data-key="${month}">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<i>${x}</i>`).join('')}${'<i></i>'.repeat(lead)}${cells}</div>
   <p style="margin:12px 4px 0"><small>${b ? `Tính đến hôm qua, bạn đã uống ${a}/${b} liều trong tháng. ` : ''}Nước càng đầy là ngày đó uống càng đủ.</small></p>
   <div class="ses"><h2>${day === t ? 'Hôm nay' : dm(day)}</h2><small>${xs.filter(x => x.log && x.log.s === 'taken').length}/${xs.length} đã uống</small></div>${xs.map(x => doseRow(x, past)).join('') || '<p class="empty">Không có liều nào trong ngày này.</p>'}</div>`;
 }
@@ -155,16 +156,83 @@ function vSet() {
   <label><span class="g">Im lặng ban đêm<small>22:30 đến 6:30</small></span><input class="sw" type="checkbox" id="quiet" ${q.quiet ? 'checked' : ''}></label>
   <button data-a="push"><span class="g">Xem thử thông báo</span>${ic('r')}</button></div>
   <h2>Giờ mặc định</h2><div class="set">${SES.map((n, i) => `<label><span class="g">${n}</span><input type="time" id="dt${i}" data-dt="${i}" value="${S.times[i]}"></label>`).join('')}</div>
+  <h2>Giao diện</h2><div class="set"><label><span class="g">Hiệu ứng chuyển động<small>Tắt nếu bạn thấy chóng mặt hoặc máy chậm</small></span><input class="sw" type="checkbox" id="motion" ${q.motion !== false ? 'checked' : ''}></label></div>
   <h2>Dữ liệu</h2><div class="set"><div><span class="g">Lưu trên máy này<small>Đồng bộ khi có mạng sẽ có ở giai đoạn 4</small></span></div>
   <button data-a="reset"><span class="g">Nạp lại dữ liệu mẫu</span>${ic('r')}</button><button data-a="wipe"><span class="g" style="color:var(--coralink)">Xóa hết, bắt đầu với tủ trống</span>${ic('r')}</button></div>
   <p class="empty"><small>Dosea chỉ nhắc theo lịch bạn nhập từ đơn hoặc nhãn thuốc. App không thay lời dặn của bác sĩ.</small></p></div>`;
 }
-function render(keep = true) {
-  const v = $('#view'), y = v.scrollTop;
-  v.innerHTML = { home: vHome, cab: vCab, hist: vHist, set: vSet }[tab]();
-  v.scrollTop = keep ? y : 0;
-  const b = (id, n, i) => `<button data-a="tab" data-t="${id}" ${tab === id ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
-  $('#tabs').innerHTML = b('home', 'Hôm nay', 'home') + b('cab', 'Tủ thuốc', 'cab') + `<button class="add" data-a="add" aria-label="Thêm thuốc">${ic('plus')}</button>` + b('hist', 'Lịch sử', 'hist') + b('set', 'Cài đặt', 'set');
+const TABS = ['home', 'cab', 'hist', 'set'], VIEW = { home: vHome, cab: vCab, hist: vHist, set: vSet };
+const pager = $('#pager'), pages = TABS.map(t => $('#p-' + t)), inner = pages.map(p => p.firstElementChild);
+// Công tắc trong app quyết định, vì người dùng có thể tắt hiệu ứng của máy mà vẫn muốn hiệu ứng ở đây.
+const calm = { get matches() { return S.set.motion === false; } };
+const applyMotion = () => document.documentElement.classList.toggle('calm', calm.matches);
+const cache = {};
+function paint(t) { const h = VIEW[t](); if (cache[t] === h) return; cache[t] = h; morph(inner[TABS.indexOf(t)], h); }
+let restT;
+// Màn đang xem vẽ ngay, các màn còn lại vẽ sau khi hiệu ứng chạy xong.
+function render() {
+  applyMotion();
+  paint(tab); clearTimeout(restT);
+  restT = setTimeout(() => TABS.forEach(t => t !== tab && paint(t)), 420);
+}
+$('#tabs').innerHTML = [['home', 'Hôm nay'], ['cab', 'Tủ thuốc'], 0, ['hist', 'Lịch sử'], ['set', 'Cài đặt']].map(x => x ? `<button data-a="tab" data-t="${x[0]}">${ic(x[0])}${x[1]}</button>` : `<button class="add" data-a="add" aria-label="Thêm thuốc">${ic('plus')}</button>`).join('') + '<i id="pill"></i>';
+function setTab(t) {
+  tab = t; $('#app').dataset.tab = t;
+  document.querySelectorAll('#tabs [data-t]').forEach(b => b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  pages.forEach((p, i) => { p.inert = TABS[i] !== t; });
+}
+/* Vuốt trái phải: trình duyệt tự cuộn theo ngón tay, mã chỉ đọc vị trí để tạo chiều sâu. */
+let target = null, frame = 0, settleT, glide = 0;
+function follow() {
+  frame = 0;
+  const p = pager.scrollLeft / (pager.clientWidth || 1), i = Math.max(0, Math.min(3, Math.round(p)));
+  if (!calm.matches) inner.forEach((el, k) => {
+    const d = Math.max(-1, Math.min(1, k - p)), a = Math.abs(d);
+    el.style.transform = a < .002 ? '' : `translate3d(${-d * 14}%,0,0) scale(${1 - a * .08})`;
+    el.style.opacity = a < .002 ? '' : 1 - a * .55;
+  });
+  $('#pill').style.transform = `translate3d(${(p <= 1 ? p : p <= 2 ? 1 + (p - 1) * 2 : p + 1) * 100}%,0,0)`;
+  if (target === null && TABS[i] !== tab) setTab(TABS[i]);
+}
+function settle() {
+  target = null; follow();
+  if (tab === 'cab' && !cabSeen) { cabSeen = true; if (!cabOpen) A.door(); }
+}
+// Tự trượt thay cho behavior:'smooth', vì trình duyệt bỏ qua 'smooth' khi máy tắt hiệu ứng.
+function slide(to) {
+  stopSlide();
+  const from = pager.scrollLeft, dist = to - from, ms = 380 + 60 * Math.abs(dist) / (pager.clientWidth || 1);
+  let t0 = 0; pager.style.scrollSnapType = 'none';
+  const tick = now => {
+    t0 ||= now; const k = Math.min(1, (now - t0) / ms);
+    pager.scrollLeft = from + dist * (1 - (1 - k) ** 4);
+    if (k < 1) glide = requestAnimationFrame(tick); else { stopSlide(); settle(); }
+  };
+  glide = requestAnimationFrame(tick);
+}
+function stopSlide() { cancelAnimationFrame(glide); glide = 0; pager.style.scrollSnapType = ''; }
+pager.addEventListener('pointerdown', () => { if (glide) { stopSlide(); target = null; } });
+pager.addEventListener('scroll', () => { frame ||= requestAnimationFrame(follow); clearTimeout(settleT); if (!glide) settleT = setTimeout(settle, 110); }, { passive: true });
+new ResizeObserver(() => { pager.scrollTo({ left: TABS.indexOf(tab) * pager.clientWidth, behavior: 'instant' }); follow(); }).observe(pager);
+function go(t) {
+  const i = TABS.indexOf(t);
+  if (t === tab && target === null) return pages[i].scrollTo({ top: 0, behavior: calm.matches ? 'instant' : 'smooth' });
+  paint(t); target = i; setTab(t);
+  clearTimeout(settleT);
+  if (calm.matches) { pager.scrollLeft = i * pager.clientWidth; settle(); } else slide(i * pager.clientWidth);
+}
+// Lọ đổi ngăn thì trượt từ chỗ cũ (hoặc từ ngón tay) sang chỗ mới.
+let dropAt = null;
+function moveJars(fn) {
+  const at = () => new Map([...document.querySelectorAll('#p-cab .jar')].map(j => [j.dataset.id, j.getBoundingClientRect()]));
+  if (tab !== 'cab' || calm.matches) return fn();
+  const old = at(); if (dropAt) old.set(dropAt.id, dropAt.r); dropAt = null;
+  fn();
+  for (const j of document.querySelectorAll('#p-cab .jar')) {
+    const o = old.get(j.dataset.id), n = j.getBoundingClientRect();
+    if (!o) j.animate([{ transform: 'translateY(-60px) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.3,1.35,.5,1)' });
+    else if (Math.abs(o.left - n.left) + Math.abs(o.top - n.top) > 2) j.animate([{ transform: `translate(${o.left - n.left}px,${o.top - n.top}px)`, zIndex: 9 }, { transform: 'none', zIndex: 9 }], { duration: 460, easing: 'cubic-bezier(.25,1.15,.4,1)' });
+  }
 }
 function toast(msg, back) {
   undo = back || null; clearTimeout(toastT);
@@ -172,13 +240,26 @@ function toast(msg, back) {
   $('#toast').classList.add('on'); toastT = setTimeout(() => $('#toast').classList.remove('on'), 5000);
 }
 // Mọi thay đổi đi qua đây để hoàn tác được.
-function change(msg, fn) { const old = JSON.stringify(S); fn(); save(); render(); toast(msg, () => { S = JSON.parse(old); save(); render(); }); }
+function change(msg, fn) { const old = JSON.stringify(S); fn(); save(); moveJars(render); toast(msg, () => { S = JSON.parse(old); save(); moveJars(render); }); }
 
 /* ---------- Tấm trượt ---------- */
 const sheet = $('#sheet');
-function show(html) { sheet.innerHTML = `<div class="sh">${html}</div>`; if (!sheet.open) { sheet.showModal(); sheet.scrollTop = 0; } }
-const close = () => sheet.open && sheet.close();
-const head = t => `<div class="shh"><h1 style="font-size:23px">${t}</h1><button class="sq fix" style="flex:none" data-a="close" aria-label="Đóng">${ic('x')}</button></div>`;
+let closeT;
+// key đổi (bước khác, màn khác) thì nội dung trượt vào; key giữ nguyên thì chỉ vá chỗ thay đổi.
+function show(html, key, dir = '') {
+  clearTimeout(closeT); sheet.classList.remove('bye'); sheet.style.transform = '';
+  const same = sheet.open && sheet.firstElementChild?.dataset.key === key;
+  morph(sheet, `<div class="sh ${same ? sheet.firstElementChild.className.replace(/^sh ?/, '') : sheet.open ? dir || 'fwd' : ''}" data-key="${key}">${html}</div>`);
+  if (!sheet.open) sheet.showModal();
+  if (!same) sheet.scrollTop = 0;
+}
+function close() {
+  if (!sheet.open || sheet.classList.contains('bye')) return;
+  sheet.classList.add('bye');
+  closeT = setTimeout(() => { sheet.close(); sheet.classList.remove('bye'); sheet.style.transform = ''; }, calm.matches ? 0 : 260);
+}
+sheet.addEventListener('cancel', e => { e.preventDefault(); close(); });
+const head = t => `<div class="grab"></div><div class="shh"><h1 style="font-size:23px">${t}</h1><button class="sq fix" style="flex:none" data-a="close" aria-label="Đóng">${ic('x')}</button></div>`;
 function detail(id, ask) {
   const m = S.meds.find(x => x.id === id), t = today(), st = status(m, t), e = endDate(m), b = badge(m);
   let bar = '';
@@ -187,11 +268,11 @@ function detail(id, ask) {
   const btns = ask ? `<div class="note warn"><h3>Xóa ${esc(m.name)}?</h3><small>Lịch sử uống của thuốc này cũng bị xóa.</small><div class="row"><button class="btn white" data-a="jarback" data-id="${id}">Giữ lại</button><button class="btn danger white" data-a="del" data-id="${id}">Xóa</button></div></div>`
     : `<div class="grid2">${st === 'stopped' ? `<button class="btn main" data-a="again" data-id="${id}">Bắt đầu đợt mới</button>` : `<button class="btn main" data-a="edit" data-id="${id}">Sửa</button><button class="btn" data-a="${st === 'paused' ? 'resume' : 'pause'}" data-id="${id}">${st === 'paused' ? 'Uống lại' : 'Tạm nghỉ'}</button><button class="btn" data-a="stop" data-id="${id}">Dừng hẳn</button>`}<button class="btn danger" data-a="askdel" data-id="${id}">Xóa</button></div>`;
   show(`${head(esc(m.name))}<div class="det">${bottle(m)}<div style="flex:1"><h3>${m.kind === 'sup' ? 'Thực phẩm chức năng' : 'Thuốc'}${b ? ' · ' + b[0] : ''}</h3><small>${stopText(m)}</small>${bar}</div></div>
-  <dl><div><dt>Mỗi lần</dt><dd>${esc(m.amount)}</dd></div><div><dt>Giờ uống</dt><dd>${m.times.join(', ')}</dd></div><div><dt>Ngày uống</dt><dd>${m.days.length ? [1, 2, 3, 4, 5, 6, 0].filter(d => m.days.includes(d)).map(d => WD[d]).join(', ') : 'Hằng ngày'}</dd></div><div><dt>Bữa ăn</dt><dd>${FOOD[m.food]}</dd></div><div><dt>Bắt đầu</dt><dd>${dm(m.start)}</dd></div></dl>${btns}`);
+  <dl><div><dt>Mỗi lần</dt><dd>${esc(m.amount)}</dd></div><div><dt>Giờ uống</dt><dd>${m.times.join(', ')}</dd></div><div><dt>Ngày uống</dt><dd>${m.days.length ? [1, 2, 3, 4, 5, 6, 0].filter(d => m.days.includes(d)).map(d => WD[d]).join(', ') : 'Hằng ngày'}</dd></div><div><dt>Bữa ăn</dt><dd>${FOOD[m.food]}</dd></div><div><dt>Bắt đầu</dt><dd>${dm(m.start)}</dd></div></dl>${btns}`, 'det' + id);
 }
 function newDraft() { return { name: '', kind: 'med', form: 'pill', color: COLORS[0][0], amount: '1 viên', food: 'after', times: [S.times[0]], days: [], start: today(), stop: { type: 'course', days: 7 }, pauses: [] }; }
 const chip = (f, v, n, on, c = 'chip') => `<button type="button" class="${c}" data-a="pick" data-f="${f}" data-v="${v}" aria-pressed="${on}">${n}</button>`;
-function wizard() {
+function wizard(dir) {
   const d = draft, s = d.stop, num = (id, v) => `<input type="number" inputmode="numeric" min="1" max="999" id="${id}" value="${v}">`;
   const pages = [
     () => `<div class="det">${bottle(d)}<div style="flex:1"><label class="l" for="fname">Tên thuốc</label><input type="text" id="fname" value="${esc(d.name)}" placeholder="Ghi như trên nhãn" autocomplete="off" maxlength="60"></div></div>
@@ -207,9 +288,7 @@ function wizard() {
     <fieldset><legend>Khi nào dừng?</legend>${Object.entries(STOPS).map(([k, [n, h]]) => `<button type="button" class="opt" data-a="pick" data-f="stop" data-v="${k}" aria-pressed="${s.type === k}"><b>${n}</b><small>${h}</small></button>${s.type !== k ? '' : k === 'course' ? `<label class="inl">Uống ${num('n-days', s.days)} ngày</label>` : k === 'better' ? `<label class="inl">Tối đa ${num('n-max', s.max)} ngày</label>` : k === 'cycle' ? `<div class="inl"><label class="inl" style="margin:0">Uống ${num('n-on', s.on)}</label><label class="inl" style="margin:0">nghỉ ${num('n-off', s.off)} ngày</label></div>` : `<label class="inl" style="flex-wrap:wrap">Ngày tái khám (nếu có)<input type="date" id="freview" style="width:100%" value="${s.review || ''}"></label>`}`).join('')}</fieldset>
     <div class="note"><h3 id="sum">${stopText(d)}</h3><small>Nhập theo đơn hoặc nhãn. Nếu chưa rõ khi nào được dừng, hãy hỏi bác sĩ hoặc dược sĩ.</small></div>`
   ];
-  const y = sheet.scrollTop;
-  show(`${head(d.id ? 'Sửa thuốc' : ['Thêm thuốc', 'Lịch uống', 'Ngày dừng'][step])}<div class="steps" role="img" aria-label="Bước ${step + 1} trên 3">${[0, 1, 2].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>${pages[step]()}<div class="foot">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="row">${step ? '<button class="btn" data-a="back">Quay lại</button>' : ''}<button class="btn main" data-a="next">${step < 2 ? 'Tiếp tục' : d.id ? 'Lưu thay đổi' : 'Cất vào tủ'}</button></div></div>`);
-  sheet.scrollTop = y;
+  show(`${head(d.id ? 'Sửa thuốc' : ['Thêm thuốc', 'Lịch uống', 'Ngày dừng'][step])}<div class="steps" role="img" aria-label="Bước ${step + 1} trên 3">${[0, 1, 2].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>${pages[step]()}<div class="foot">${err ? `<p class="err" role="alert">${err}</p>` : ''}<div class="row">${step ? '<button class="btn" data-a="back">Quay lại</button>' : ''}<button class="btn main" data-a="next">${step < 2 ? 'Tiếp tục' : d.id ? 'Lưu thay đổi' : 'Cất vào tủ'}</button></div></div>`, 'step' + step, dir);
 }
 function check() {
   const d = draft, s = d.stop, bad = n => !(Number.isInteger(n) && n >= 1 && n <= 999);
@@ -225,8 +304,8 @@ const pause = id => change(`Tạm nghỉ ${med(id).name}`, () => (med(id).pauses
 const resume = id => change(`Uống lại ${med(id).name}`, () => { const p = med(id).pauses.at(-1); p.to = today(); });
 const nameOf = k => med(k.split('|')[0]).name;
 const A = {
-  tab(e) { tab = e.t; openKey = snoozeKey = null; if (tab === 'hist') { day = today(); month = day.slice(0, 7); } if (tab === 'cab') cabOpen = false; render(false); if (tab === 'cab') setTimeout(() => tab === 'cab' && !cabOpen && A.door(), 350); },
-  door() { cabOpen = !cabOpen; $('.cab').classList.toggle('open', cabOpen); $('.cab .in').inert = !cabOpen; $('.top .btn').textContent = cabOpen ? 'Đóng tủ' : 'Mở tủ'; },
+  tab(e) { go(e.t); },
+  door() { cabOpen = !cabOpen; cabSeen = true; const c = $('.cab'); c.classList.toggle('open', cabOpen); $('.cab .in').inert = !cabOpen; $('#p-cab .top .btn').textContent = cabOpen ? 'Đóng tủ' : 'Mở tủ'; },
   exp(e) { openKey = openKey === e.k ? '' : e.k; snoozeKey = null; render(); },
   take(e) { const n = nameOf(e.k), past = e.k.split('|')[1] < today(); openKey = snoozeKey = null; change(`Đã ghi: uống ${n}`, () => { S.logs[e.k] = past ? { s: 'taken' } : { s: 'taken', at: hm(new Date()) }; delete S.snooze[e.k]; }); },
   skip(e) { openKey = snoozeKey = null; change(`Bỏ qua ${nameOf(e.k)}`, () => { S.logs[e.k] = { s: 'skipped' }; }); },
@@ -236,14 +315,14 @@ const A = {
   notyet(e) { change('Uống tiếp, mai hỏi lại', () => { S.asked[e.id] = today(); }); },
   better(e) { change(`Đã dừng ${med(e.id).name}`, () => { med(e.id).stoppedOn = today(); }); },
   undo() { const f = undo; $('#toast').classList.remove('on'); f && f(); },
-  jar(e, el) { el.classList.add('hop'); setTimeout(() => { el.classList.remove('hop'); detail(e.id); }, 330); },
+  jar(e, el) { el.classList.add('hop'); setTimeout(() => detail(e.id), 130); setTimeout(() => el.classList.remove('hop'), 460); },
   jarback(e) { detail(e.id); }, askdel(e) { detail(e.id, true); }, close,
   pause(e) { close(); pause(e.id); }, resume(e) { close(); resume(e.id); },
   stop(e) { close(); change(`Đã dừng ${med(e.id).name}`, () => { med(e.id).stoppedOn = today(); }); },
   del(e) { close(); change(`Đã xóa ${med(e.id).name}`, () => { S.meds = S.meds.filter(m => m.id !== e.id); for (const k in S.logs) if (k.startsWith(e.id + '|')) delete S.logs[k]; }); },
   add() { draft = newDraft(); step = 0; err = ''; wizard(); },
-  edit(e) { draft = structuredClone(med(e.id)); step = 0; err = ''; wizard(); sheet.scrollTop = 0; },
-  again(e) { draft = { ...structuredClone(med(e.id)), id: undefined, start: today(), pauses: [], stoppedOn: undefined }; step = 0; err = ''; wizard(); sheet.scrollTop = 0; },
+  edit(e) { draft = structuredClone(med(e.id)); step = 0; err = ''; wizard(); },
+  again(e) { draft = { ...structuredClone(med(e.id)), id: undefined, start: today(), pauses: [], stoppedOn: undefined }; step = 0; err = ''; wizard(); },
   pick(e) {
     const d = draft, v = e.v; err = '';
     if (e.f === 'ses') { const t = S.times[v]; d.times = d.times.includes(t) ? d.times.filter(x => x !== t) : [...d.times, t].sort(); }
@@ -259,13 +338,13 @@ const A = {
   },
   addtime() { draft.times.push(['08:00', '12:30', '16:00', '20:00', '22:00', '06:00'].find(t => !draft.times.includes(t)) || '10:00'); wizard(); },
   rmtime(e) { draft.times.splice(e.v, 1); wizard(); },
-  back() { step--; err = ''; wizard(); sheet.scrollTop = 0; },
+  back() { step--; err = ''; wizard('rev'); },
   next() {
     err = check(); if (err) return wizard();
-    if (step < 2) { step++; wizard(); sheet.scrollTop = 0; return; }
+    if (step < 2) { step++; wizard(); return; }
     const d = draft; d.name = d.name.trim(); d.times.sort(); close();
     if (d.id) change(`Đã lưu ${d.name}`, () => { S.meds[S.meds.findIndex(m => m.id === d.id)] = d; });
-    else { d.id = 'x' + Date.now().toString(36); tab = 'cab'; cabOpen = true; change(`Đã cất ${d.name} vào tủ`, () => S.meds.push(d)); }
+    else { d.id = 'x' + Date.now().toString(36); if (tab !== 'cab') go('cab'); if (!cabOpen) A.door(); setTimeout(() => change(`Đã cất ${d.name} vào tủ`, () => S.meds.push(d)), 480); }
   },
   day(e) { day = e.d; openKey = null; render(); },
   mon(e) { const [y, m] = month.split('-').map(Number); month = iso(new Date(y, m - 1 + +e.v, 1)).slice(0, 7); day = month === today().slice(0, 7) ? today() : month + '-01'; render(); },
@@ -274,7 +353,7 @@ const A = {
     p.innerHTML = `<button data-a="pushgo"><img src="icons/icon-192.png" alt=""><span><b>${x ? `Đến giờ uống ${esc(x.m.name)}` : 'Hôm nay bạn đã uống đủ'}</b><small>${x ? `${esc(x.m.amount)}, ${FOOD[x.m.food].toLowerCase()}. Chạm để ghi.` : 'Hẹn gặp lại ngày mai.'}</small></span></button>`;
     p.classList.add('on'); setTimeout(() => p.classList.remove('on'), 5000);
   },
-  pushgo() { $('#push').classList.remove('on'); A.tab({ t: 'home' }); },
+  pushgo() { $('#push').classList.remove('on'); go('home'); },
   reset() { change('Đã nạp dữ liệu mẫu', () => { S = sample(); }); },
   wipe() { change('Tủ thuốc đã trống', () => { S = { ...S, sample: false, meds: [], logs: {}, snooze: {}, asked: {} }; }); }
 };
@@ -287,8 +366,9 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const { id, value: v, dataset: ds } = e.target, d = draft;
+  if (!sheet.contains(e.target)) cache.set = '';
   if (ds.dt) { if (v) { S.times[ds.dt] = v; save(); } return; }
-  if (id === 'notify' || id === 'quiet') { S.set[id] = e.target.checked; return save(); }
+  if (['notify', 'quiet', 'motion'].includes(id)) { S.set[id] = e.target.checked; applyMotion(); return save(); }
   if (id === 'again') { S.set.again = +v; return save(); }
   if (!d) return;
   if (id === 'fname') { d.name = v; const t = sheet.querySelector('.det text'); if (t) t.textContent = v.trim().slice(0, 2) || '?'; }
@@ -308,33 +388,55 @@ document.addEventListener('pointerdown', e => {
   dragged = false;
   const el = e.target.closest('.jar'); if (!el || e.button) return;
   hold = { el, x: e.clientX, y: e.clientY, t: setTimeout(() => {
-    const g = document.createElement('div'); g.className = 'ghost'; g.innerHTML = bottle(med(el.dataset.id));
-    g.style.left = hold.x + 'px'; g.style.top = hold.y + 'px'; document.body.append(g);
+    const g = document.createElement('div'); g.className = 'ghost'; g.innerHTML = `<div>${bottle(med(el.dataset.id))}</div>`;
+    g.style.transform = `translate3d(${hold.x}px,${hold.y}px,0)`; document.body.append(g);
     drag = { el, g }; dragged = true; el.classList.add('lift'); navigator.vibrate?.(15);
   }, 260) };
 });
 document.addEventListener('pointermove', e => {
   if (drag) {
-    drag.g.style.left = e.clientX + 'px'; drag.g.style.top = e.clientY + 'px';
-    const s = shelfAt(e.clientX, e.clientY); document.querySelectorAll('.shelf').forEach(x => x.classList.toggle('over', x === s));
-    const v = $('#view'), r = v.getBoundingClientRect(); if (e.clientY > r.bottom - 70) v.scrollTop += 9; else if (e.clientY < r.top + 70) v.scrollTop -= 9;
+    drag.x = e.clientX; drag.y = e.clientY;
+    drag.f ||= requestAnimationFrame(() => {
+      if (!drag) return; drag.f = 0;
+      drag.g.style.transform = `translate3d(${drag.x}px,${drag.y}px,0)`;
+      const s = shelfAt(drag.x, drag.y); if (s !== drag.s) { drag.s?.classList.remove('over'); s?.classList.add('over'); drag.s = s; }
+      const v = $('#p-cab'), r = v.getBoundingClientRect(); if (drag.y > r.bottom - 70) v.scrollTop += 9; else if (drag.y < r.top + 70) v.scrollTop -= 9;
+    });
   } else if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 9) endDrag();
 });
 document.addEventListener('pointerup', e => {
   if (!drag) return endDrag();
   const id = drag.el.dataset.id, to = shelfAt(e.clientX, e.clientY)?.dataset.shelf, st = status(med(id), today());
+  const gr = drag.g.firstElementChild.firstElementChild.getBoundingClientRect();
   endDrag(); setTimeout(() => { dragged = false; }, 50);
   if (!to) return;
+  dropAt = { id, r: gr };
   if (to === 'rest') { if (st !== 'paused' && st !== 'stopped') pause(id); }
   else if (st === 'paused') resume(id);
-  else if (st === 'stopped') toast('Thuốc đã dừng. Chạm vào lọ để bắt đầu đợt mới.');
+  if (to !== 'rest' && st === 'stopped') toast('Thuốc đã dừng. Chạm vào lọ để bắt đầu đợt mới.');
+  dropAt = null;
 });
 document.addEventListener('pointercancel', endDrag);
 document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => { if (e.target.closest('.jar')) e.preventDefault(); });
 sheet.addEventListener('close', () => { draft = null; });
 
+/* ---------- Kéo tấm trượt xuống để đóng ---------- */
+let pull = null;
+sheet.addEventListener('pointerdown', e => { if (e.target.closest('.grab,.shh') && !e.target.closest('button')) { pull = { y: e.clientY, d: 0, t: e.timeStamp }; sheet.setPointerCapture(e.pointerId); sheet.classList.add('pull'); } });
+sheet.addEventListener('pointermove', e => { if (pull) { pull.d = Math.max(0, e.clientY - pull.y); sheet.style.transform = `translate3d(0,${pull.d}px,0)`; } });
+for (const n of ['pointerup', 'pointercancel']) sheet.addEventListener(n, e => {
+  if (!pull) return;
+  const fast = pull.d / Math.max(1, e.timeStamp - pull.t) > .5; sheet.classList.remove('pull');
+  if (n === 'pointerup' && (pull.d > 120 || (fast && pull.d > 30))) close(); else sheet.style.transform = '';
+  pull = null;
+});
+document.addEventListener('keydown', e => {
+  if (sheet.open || /INPUT|SELECT/.test(e.target.nodeName) || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  const t = TABS[TABS.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)]; if (t) { e.preventDefault(); go(t); }
+});
+
 // Qua phút mới thì cập nhật trạng thái trễ giờ, trừ khi đang thao tác.
 setInterval(() => { if (tab === 'home' && !sheet.open && !snoozeKey) render(); }, 60000);
-save(); render();
+save(); applyMotion(); setTab('home'); TABS.forEach(paint); follow();
 }
