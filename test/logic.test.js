@@ -46,3 +46,27 @@ test('thêm thuốc buổi tối không báo trễ liều buổi sáng', () => {
   const m = med({ times: ['08:00', '21:00'], since: { date: '2026-12-28', time: '20:15' } });
   eq(L.dosesOn([m], {}, '2026-12-28').map(x => x.time).join(), '21:00'); eq(L.dosesOn([m], {}, '2026-12-29').length, 2);
 });
+
+const S0 = (m, o) => ({ meds: [m], logs: {}, snooze: {}, set: { again: 10, quiet: false }, ...o });
+const ts = (d, h, mi = 0) => { const [y, m, x] = d.split('-').map(Number); return +new Date(y, m - 1, x, h, mi); };
+test('mốc nhắc: đúng giờ, nhắc lại 2 lần, bỏ liều đã ghi, dừng khi hết liệu trình', () => {
+  const m = med({ stop: { type: 'course', days: 2 } }), now = ts('2026-12-28', 7);
+  assertTimes(L.reminderTimes(S0(m), now).slice(0, -1), [ts('2026-12-28', 8), ts('2026-12-28', 8, 10), ts('2026-12-28', 8, 20), ts('2026-12-29', 8), ts('2026-12-29', 8, 10), ts('2026-12-29', 8, 20)]);
+  eq(L.reminderTimes(S0(m, { logs: { 'a|2026-12-28|08:00': { s: 'taken' } } }), now)[0], ts('2026-12-29', 8));
+  eq(L.reminderTimes(S0(m), ts('2027-01-05', 7)).length, 0);
+});
+test('mốc nhắc: theo giờ hoãn; ban đêm chỉ nhắc một lần; bỏ qua dữ liệu mẫu', () => {
+  const now = ts('2026-12-28', 8, 5), sn = ts('2026-12-28', 8, 35);
+  eq(L.reminderTimes(S0(med(), { snooze: { 'a|2026-12-28|08:00': sn } }), now)[0], sn);
+  const night = med({ times: ['23:00'], stop: { type: 'course', days: 1 } });
+  eq(L.reminderTimes(S0(night, { set: { again: 10, quiet: true } }), now).length, 2);
+  eq(L.reminderTimes(S0(med({ id: 'm1' })), now).length, 0);
+});
+test('nội dung thông báo', () => {
+  const m = med({ name: 'Thuốc A', amount: '1 viên', food: 'after', stop: { type: 'course', days: 1 } });
+  eq(L.noticeAt(S0(m), ts('2026-12-28', 8)).title, 'Đến giờ uống Thuốc A');
+  eq(L.noticeAt(S0(m), ts('2026-12-28', 8)).body, '1 viên, sau ăn. Hôm nay là ngày cuối.');
+  eq(L.noticeAt(S0(m), ts('2026-12-28', 8, 10)).title, 'Bạn chưa ghi Thuốc A');
+  eq(L.noticeAt(S0(m, { logs: { 'a|2026-12-28|08:00': { s: 'taken' } } }), ts('2026-12-28', 8, 10)).count, 0);
+});
+function assertTimes(a, b) { require('node:assert').deepStrictEqual(a, b); }

@@ -25,7 +25,6 @@ const dm = s => { const d = parse(s); return `${WD[d.getDay()]} ${d.getDate()}/$
 
 /* ---------- Dữ liệu ---------- */
 const blank = () => ({ sample: false, meds: [], logs: {}, snooze: {}, asked: {}, times: ['08:00', '12:30', '16:00', '20:00'], set: { notify: true, again: 10, quiet: false, motion: true } });
-const SAMPLE = ['m1', 'm2', 'm3', 's1', 's2', 's3', 's4'];
 function sample() {
   const t = today(), now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   const M = (id, name, kind, form, color, amount, food, times, ago, stop, more) => ({ id, name, kind, form, color, amount, food, times, days: [], start: addDays(t, -ago), stop, pauses: [], ...more });
@@ -51,7 +50,7 @@ function sample() {
   return { sample: true, meds, logs, snooze: {}, asked: {}, times: ['08:00', '12:30', '16:00', '20:00'], set: { notify: true, again: 10, quiet: false } };
 }
 let S = blank(), saveBad = false;
-const save = () => store.save(S).then(() => { saveBad = false; }, () => { saveBad = true; toast('Chưa lưu được vào máy. Kiểm tra dung lượng trống rồi thử lại.'); });
+const save = () => { push.sync(() => S); return store.save(S).then(() => { saveBad = false; }, () => { saveBad = true; toast('Chưa lưu được vào máy. Kiểm tra dung lượng trống rồi thử lại.'); }); };
 
 let tab = 'home', openKey = null, snoozeKey = null, cabOpen = false, cabSeen = false, month = today().slice(0, 7), day = today(), draft = null, step = 0, err = '', toastT, undo = null;
 
@@ -124,6 +123,7 @@ function vHome() {
     else if (endDate(m) === t) notes += `<div class="note warn" data-key="w${m.id}"><div><h3>Hôm nay là ngày cuối</h3><small>${esc(m.name)} hết đợt sau liều cuối hôm nay.</small></div></div>`;
   }
   if (ios && !installed && !hideTip) notes = `<div class="note" data-key="tip"><div><h3>Cài Dosea lên màn hình chính</h3><small>Trong Safari, bấm Chia sẻ rồi chọn Thêm vào MH chính. Nên cài trước khi nhập thuốc, vì app đã cài lưu dữ liệu riêng với Safari.</small></div><div class="row"><button class="btn white" data-a="hidetip">Để sau</button></div></div>` + notes;
+  if (push.ready && push.state === 'off' && S.meds.length && !S.sample) notes = `<div class="note" data-key="bell"><div><h3>Bật nhắc giờ uống</h3><small>Điện thoại sẽ rung khi đến giờ, kể cả khi bạn không mở app.</small></div><div class="row"><button class="btn main" data-a="pushon">Bật thông báo</button></div></div>` + notes;
   if (S.sample) notes = `<div class="note" data-key="smp"><div><h3>Đang xem dữ liệu mẫu</h3><small>Đây không phải chỉ dẫn dùng thuốc. Thuốc bạn tự thêm sẽ được giữ lại.</small></div><div class="row"><button class="btn main" data-a="real">Xóa mẫu, dùng thật</button></div></div>` + notes;
   const list = (lastNight.length ? `<div class="ses" data-key="sy"><h2>Tối qua</h2><small>chưa ghi</small></div>${lastNight.map(x => doseRow(x)).join('')}` : '') + SES.map((n, i) => { const g = all.filter(x => session(x.time) === i); return g.length ? `<div class="ses" data-key="s${i}"><h2>${n}</h2><small>${g.filter(x => x.log && x.log.s === 'taken').length}/${g.length} đã uống</small></div>${g.map(x => doseRow(x)).join('')}` : ''; }).join('');
   return `<section class="hero"><div class="txt"><h1>${['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}</h1><p class="big">${ok}/${all.length}<span>liều đã uống</span></p></div><p class="next">${left[0] ? `Tiếp theo: ${esc(left[0].m.name)}, ${S.snooze[left[0].key] ? hm(new Date(S.snooze[left[0].key])) : left[0].time}` : all.length ? 'Hôm nay bạn đã ghi đủ' : ''}</p>
@@ -156,13 +156,25 @@ function vHist() {
   <p style="margin:12px 4px 0"><small>${b ? `Tính đến hôm qua, bạn đã uống ${a}/${b} liều trong tháng. ` : ''}Nước càng đầy là ngày đó uống càng đủ.</small></p>
   <div class="ses"><h2>${day === t ? 'Hôm nay' : dm(day)}</h2><small>${xs.filter(x => x.log && x.log.s === 'taken').length}/${xs.length} đã uống</small></div>${xs.map(x => doseRow(x, past)).join('') || '<p class="empty">Không có liều nào trong ngày này.</p>'}</div>`;
 }
+function pushRow() {
+  const row = (t, s, btn = '') => `<div data-key="push"><span class="g">${t}<small>${s}</small></span>${btn}</div>`;
+  const b = (a, n) => `<button class="btn fix" data-a="${a}">${n}</button>`;
+  return {
+    none: () => row('Nhắc khi đến giờ', 'Chưa bật được: máy chủ nhắc giờ chưa được đưa lên mạng.'),
+    install: () => row('Nhắc khi đến giờ', 'Cần cài Dosea lên màn hình chính rồi mở từ icon đó.'),
+    unsupported: () => row('Nhắc khi đến giờ', 'Máy này không hỗ trợ. iPhone cần iOS 16.4 trở lên.'),
+    denied: () => row('Thông báo đang bị chặn', 'Mở Cài đặt của iPhone, chọn Thông báo, Dosea, rồi bật Cho phép.'),
+    off: () => row('Nhắc khi đến giờ', 'Đang tắt', b('pushon', 'Bật')),
+    on: () => row('Đang nhắc khi đến giờ', push.pending ? 'Lịch mới chưa gửi, sẽ gửi khi có mạng.' : push.sentAt ? `Đã cập nhật lịch nhắc lúc ${hm(new Date(push.sentAt))}` : 'Lịch nhắc đã sẵn sàng', b('pushoff', 'Tắt')) + `<button data-a="pushtest"><span class="g">Gửi thử một thông báo thật<small>Có thể khóa màn hình ngay sau khi bấm để xem</small></span>${ic('r')}</button>`
+  }[push.state]();
+}
 function vSet() {
   const q = S.set;
   return `<header class="top"><h1>Cài đặt</h1></header><div class="pad">
-  <h2>Thông báo</h2><div class="set"><label><span class="g">Nhắc khi đến giờ<small>Bản mẫu chưa gửi thông báo thật</small></span><input class="sw" type="checkbox" id="notify" ${q.notify ? 'checked' : ''}></label>
+  <h2>Thông báo</h2><div class="set">${pushRow()}
   <label><span class="g">Nhắc lại nếu chưa ghi</span><select id="again">${[5, 10, 15, 30].map(v => `<option value="${v}" ${v === q.again ? 'selected' : ''}>Sau ${v} phút</option>`).join('')}</select></label>
-  <label><span class="g">Im lặng ban đêm<small>22:30 đến 6:30</small></span><input class="sw" type="checkbox" id="quiet" ${q.quiet ? 'checked' : ''}></label>
-  <button data-a="push"><span class="g">Xem thử thông báo</span>${ic('r')}</button></div>
+  <label><span class="g">Không nhắc lại ban đêm<small>22:30 đến 6:30. Lần nhắc đúng giờ vẫn có.</small></span><input class="sw" type="checkbox" id="quiet" ${q.quiet ? 'checked' : ''}></label>
+  <button data-a="push"><span class="g">Xem mẫu thông báo</span>${ic('r')}</button></div>
   <h2>Giờ mặc định</h2><div class="set">${SES.map((n, i) => `<label><span class="g">${n}</span><input type="time" id="dt${i}" data-dt="${i}" value="${S.times[i]}"></label>`).join('')}</div>
   <h2>Giao diện</h2><div class="set"><label><span class="g">Hiệu ứng chuyển động<small>Tắt nếu bạn thấy chóng mặt hoặc máy chậm</small></span><input class="sw" type="checkbox" id="motion" ${q.motion !== false ? 'checked' : ''}></label></div>
   <h2>Dữ liệu</h2><div class="set"><div><span class="g">${saveBad ? '<span class="late">Chưa lưu được vào máy</span>' : 'Đã lưu trên máy này'}<small>${navigator.onLine ? 'Mất mạng vẫn ghi được. Chưa đồng bộ lên mạng.' : 'Đang mất mạng, bạn vẫn ghi bình thường.'}</small></span></div>
@@ -181,6 +193,7 @@ function paint(t) { const h = VIEW[t](); if (cache[t] === h) return; cache[t] = 
 let restT;
 // Màn đang xem vẽ ngay, các màn còn lại vẽ sau khi hiệu ứng chạy xong.
 function render() {
+  if (navigator.setAppBadge) { const n = noticeAt(S, Date.now()).count; (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => { }); }
   applyMotion();
   paint(tab); clearTimeout(restT);
   restT = setTimeout(() => TABS.forEach(t => t !== tab && paint(t)), 420);
@@ -367,6 +380,12 @@ const A = {
     p.classList.add('on'); setTimeout(() => p.classList.remove('on'), 5000);
   },
   pushgo() { $('#push').classList.remove('on'); go('home'); },
+  async pushon() { try { await push.enable(S); toast('Đã bật. Dosea sẽ nhắc khi đến giờ uống.'); } catch (e) { toast(e.message || 'Chưa bật được thông báo.'); } render(); },
+  async pushoff() { await push.disable(); toast('Đã tắt nhắc giờ'); },
+  async pushtest() {
+    try { const s = await push.test(); toast(s >= 200 && s < 300 ? 'Đã gửi, thông báo sẽ đến sau vài giây.' : s === 429 ? 'Vừa gửi xong, đợi vài giây rồi thử lại.' : `Chưa gửi được (mã ${s}). Thử tắt rồi bật lại nhắc giờ.`); }
+    catch { toast('Không kết nối được máy chủ nhắc giờ. Kiểm tra mạng.'); }
+  },
   hidetip() { hideTip = true; render(); },
   real() { change('Đã xóa dữ liệu mẫu', () => { S.meds = S.meds.filter(m => !SAMPLE.includes(m.id)); for (const k in S.logs) if (SAMPLE.includes(k.split('|')[0])) delete S.logs[k]; S.sample = false; }); },
   async backup() {
@@ -400,7 +419,7 @@ document.addEventListener('input', e => {
   const { id, value: v, dataset: ds } = e.target, d = draft;
   if (!sheet.contains(e.target)) cache.set = '';
   if (ds.dt) { if (v) { S.times[ds.dt] = v; save(); } return; }
-  if (['notify', 'quiet', 'motion'].includes(id)) { S.set[id] = e.target.checked; applyMotion(); return save(); }
+  if (['quiet', 'motion'].includes(id)) { S.set[id] = e.target.checked; applyMotion(); return save(); }
   if (id === 'again') { S.set.again = +v; return save(); }
   if (!d) return;
   if (id === 'fname') { d.name = v; const t = sheet.querySelector('.det text'); if (t) t.textContent = v.trim().slice(0, 2) || '?'; }
@@ -482,7 +501,7 @@ async function startSW() {
   const had = !!navigator.serviceWorker.controller; let once = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; store.queue.then(() => location.reload()); } });
   try {
-    const reg = await navigator.serviceWorker.register('sw.js');
+    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
     if (reg.waiting && had) offerUpdate(reg.waiting);
     reg.addEventListener('updatefound', () => { const w = reg.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w); }); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => { }); });
@@ -495,13 +514,15 @@ function adopt(d) {
 // Mở lại app (hoặc sang ngày mới, hoặc đã ghi ở cửa sổ khác) thì đọc lại từ máy.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || sheet.open || store.local) return;
-  const d = await store.reload(); if (d && !sheet.open) { adopt(d); render(); }
+  const d = await store.reload(); if (d && !sheet.open) { adopt(d); render(); push.sync(() => S); }
 });
-for (const n of ['online', 'offline']) addEventListener(n, () => render());
+for (const n of ['online', 'offline']) addEventListener(n, () => { push.sync(() => S); render(); });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'home' && !sheet.open) go('home'); });
 (async () => {
   const d = await store.load(); if (d?.meds) adopt(d);
   await save(); applyMotion(); setTab('home'); TABS.forEach(paint); follow();
   navigator.storage?.persist?.().catch(() => { });
-  startSW();
+  push.onchange = () => render();
+  startSW().then(() => push.init()).then(() => push.sync(() => S)).catch(e => console.warn('Chưa sẵn sàng nhắc giờ', e));
 })();
 }

@@ -1,9 +1,11 @@
 // Giữ toàn bộ app trong máy để mở được khi mất mạng.
 // V do tools/stamp.js ghi theo nội dung file. Sửa file trong app/ thì chạy lại lệnh đó.
-const V = '0c6be3977e';
-const FILES = ['./', 'index.html', 'app.css', 'logic.js', 'store.js', 'morph.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const V = '84502b0ba8';
+const FILES = ['./', 'index.html', 'app.css', 'logic.js', 'store.js', 'push.js', 'morph.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const APP = 'dosea-app-' + V, FONT = 'dosea-font';
 const CSS = 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap';
+
+importScripts('logic.js', 'store.js');
 
 async function fonts() {
   const c = await caches.open(FONT);
@@ -30,4 +32,18 @@ self.addEventListener('fetch', e => {
   } else if (u.origin === location.origin) {
     e.respondWith(caches.open(APP).then(async c => await c.match(e.request.mode === 'navigate' ? 'index.html' : e.request, { ignoreSearch: true }) || fetch(e.request)));
   }
+});
+// Máy chủ chỉ bảo "đến giờ"; tên thuốc đọc từ dữ liệu trong máy. iPhone bắt buộc lần nào cũng phải hiện thông báo.
+self.addEventListener('push', e => e.waitUntil((async () => {
+  let n = { count: 0, title: 'Dosea', body: 'Đến giờ xem lịch uống thuốc.' };
+  try { const d = await store.load(); if (d?.meds) n = noticeAt({ snooze: {}, set: { again: 10 }, ...d }, Date.now()); } catch { }
+  await self.registration.showNotification(n.title, { body: n.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'dosea', renotify: true, lang: 'vi' });
+  await self.navigator.setAppBadge?.(n.count).catch(() => { });
+})()));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [w] = await self.clients.matchAll({ type: 'window' });
+    if (w) { await w.focus(); w.postMessage('home'); } else await self.clients.openWindow('./');
+  })());
 });
